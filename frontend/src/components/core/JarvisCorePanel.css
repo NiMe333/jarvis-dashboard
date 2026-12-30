@@ -155,20 +155,6 @@
   flex: none;
 }
 
-.jarvis-core-panel__shader-shell > .jarvis-shader,
-.jarvis-core-panel__shader-shell canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.jarvis-core-panel__shader-loading {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle, rgb(59 210 223 / 0.14), transparent 54%);
-}
-
 .jarvis-core-panel__title {
   position: relative;
   z-index: 3;

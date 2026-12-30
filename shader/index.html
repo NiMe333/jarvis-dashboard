@@ -1,5 +1,31 @@
 <!doctype html>
 <html lang="en">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>JARVIS HUD Shader</title></head>
-  <body><main class="dashboard-preview"><section id="jarvis-core-panel" aria-label="JARVIS CORE"><canvas id="shader-canvas"></canvas></section></main><script type="module" src="/src/main.js"></script></body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JARVIS · Vector editor</title>
+  </head>
+  <body>
+    <main>
+      <section id="preview" aria-label="Reactor preview"></section>
+      <aside>
+        <header>JARVIS / CORE</header>
+        <h1>Vector editor</h1>
+        <label>Color scope<select id="scope"><option value="">All layers</option></select></label>
+        <div id="palette"></div>
+        <button id="inherit" hidden>Use global colors</button>
+        <h2>Motion and light</h2>
+        <div id="effects"></div>
+        <h2>Layer opacity</h2>
+        <div id="layers"></div>
+        <footer>
+          <button id="reset">Reset</button>
+          <button id="theme">Save theme</button>
+          <button id="svg">Export SVG</button>
+        </footer>
+        <p>To apply your theme to the dashboard, replace <code>shader/src/vector/theme.json</code> with the saved file.</p>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>
