@@ -91,8 +91,8 @@ function load() {
   element("glb").hidden = !view;
   element("level").disabled = selection.value === "all";
   if (view) element("hint").textContent = active.includes("innerRings")
-    ? "Drag to rotate the outer layers. Shift + drag turns only the arcs."
-    : active.length === 1 && active[0] === "core" ? "The core stays facing you." : "Drag the model to rotate it.";
+    ? "Drag to rotate the entire reactor. Shift + drag turns only the arcs."
+    : "Drag the model to rotate it.";
   element("ring-controls").hidden = !view || !active.includes("innerRings");
   element("rings").replaceChildren();
   slider("rings", "core + rings", settings, "innerScale", 1.1, .5);

@@ -62,7 +62,7 @@ test("rotation uses the original periods and leaves fixed layers stationary", ()
   const expected = new Quaternion().setFromAxisAngle(new Vector3(0,0,1), -2 * theme.core.rotation);
   assert.ok(local.angleTo(expected) < 1e-6);
   for (const mesh of model.children) {
-    if (!mesh.userData.seconds && !mesh.userData.billboard) assert.deepEqual(mesh.quaternion.toArray(),mesh.userData.basis);
+    if (!mesh.userData.seconds && !mesh.userData.billboard && !mesh.userData.sway) assert.deepEqual(mesh.quaternion.toArray(),mesh.userData.basis);
   }
   disposeModel(model);
 });
@@ -270,7 +270,7 @@ test("plasma fades to transparent at the silhouette even without a halo", () => 
   disposeModel(model);
 });
 
-test("inner rings surround the core with a fixed collar and windings", () => {
+test("inner rings surround the core with mirrored faces and windings", () => {
   const selection = selectLevels("solo",1);
   const model = createReactor(theme,selection);
   const [collar,rotor,rim] = ["collar","rotor","rim"].map(part =>
@@ -322,7 +322,8 @@ test("inner scale and light pulse leave the outer levels unchanged", () => {
     pose(model,1);
     assert.equal(core.material.opacity,1);
     assert.equal(outer.material.opacity,1);
-    assert.equal(cap.material.opacity,1 - theme.rings.pulse * Math.sin(1.2)**2);
+    const pulse = 1 - theme.rings.pulse * Math.sin(1.2)**2;
+    assert.equal(cap.material.opacity,angle === Math.PI/2 ? .14 * pulse : pulse);
   }
   disposeModel(model);
 });
@@ -337,10 +338,14 @@ test("inclined tracks keep spinning with a persistent drag offset", () => {
   assert.ok(axis(track).angleTo(axis(guide)) > .5);
   const marks = model.getObjectByName("innerRings_marks");
   pose(model,1);
-  assert.ok(marks.quaternion.angleTo(new Quaternion()) > .1);
+  assert.ok(Math.abs(marks.quaternion.angleTo(model.getObjectByName("innerRings_collar").quaternion) - theme.rings.rotation / 8) < 1e-6);
   for (const part of [track,guide,accent]) {
     const normal = axis(part);
     assert.ok(Math.abs(normal.z) < .99);
+    // Each arc must have a visible cross-section even in its own edge-on view.
+    part.geometry.computeBoundingBox();
+    const box = part.geometry.boundingBox;
+    assert.ok(box.min.z < -1 && box.max.z > 1, part.name);
     pose(model,8);
     const initial = part.quaternion.clone();
     pose(model,8,.8);
@@ -361,26 +366,23 @@ test("inclined tracks keep spinning with a persistent drag offset", () => {
   disposeModel(model);
 });
 
-test("dragging rotates the outer layers and tracks without changing the animated center", () => {
+test("the entire animated assembly follows a full turn around either axis", () => {
   const model = createReactor(theme);
-  const center = model.children.filter(m => !m.userData.dragSpin &&
-    ["core","innerRings"].includes(m.userData.layer));
-  const world = mesh => mesh.getWorldQuaternion(new Quaternion());
-  pose(model,0);
-  const atRest = center.map(world);
   pose(model,2);
-  const animated = center.map(world);
-  for (const name of ["core_shell","innerRings_rotor","innerRings_rim"]) {
-    const i = center.findIndex(mesh => mesh.name === name);
-    assert.ok(animated[i].angleTo(atRest[i]) > .1);
-  }
-  const moving = model.children.filter(m => !center.includes(m));
-  const before = moving.map(world);
-  for (const angle of [Math.PI/2,Math.PI,-.76]) {
-    model.rotation.set(.42,angle,0,"YXZ");
-    pose(model,2,.75);
-    center.forEach((mesh,i) => assert.ok(world(mesh).angleTo(animated[i]) < 1e-6, mesh.name));
-    moving.forEach((mesh,i) => assert.ok(world(mesh).angleTo(before[i]) > .01, mesh.name));
+  const parts = model.children.filter(mesh => !mesh.userData.billboard);
+  const initial = parts.map(mesh => mesh.getWorldQuaternion(new Quaternion()));
+  for (const axis of ["x","y"]) {
+    for (let step=0; step<=8; step++) {
+      model.rotation.set(0,0,0);
+      model.rotation[axis] = step * Math.PI / 4;
+      pose(model,2);
+      model.updateMatrixWorld();
+      parts.forEach((mesh,i) => {
+        const expected = model.quaternion.clone().multiply(initial[i]);
+        const actual = mesh.getWorldQuaternion(new Quaternion());
+        assert.ok(actual.angleTo(expected) < 1e-6, mesh.name);
+      });
+    }
   }
   disposeModel(model);
 });
@@ -401,4 +403,34 @@ test("4K refines curved edges without adding draw calls", () => {
   }
   disposeModel(high);
   disposeModel(base);
+});
+
+test("inner collar tilts at most 1.5 degrees and its ticks move slowly", () => {
+  const model = createReactor(theme,selectLevels("solo",1));
+  const get = name => model.getObjectByName("innerRings_" + name);
+  const collar = get("collar");
+  const marks = get("marks");
+  assert.equal(marks.userData.seconds,-8*get("rotor").userData.seconds);
+  pose(model,Math.PI/(2*collar.userData.sway));
+  assert.ok(Math.abs(collar.quaternion.angleTo(new Quaternion()) - Math.PI/120) < 1e-6);
+  const axis = part => new Vector3(0,0,1).applyQuaternion(part.quaternion);
+  for (const part of [get("collar_back"),get("bore"),marks]) {
+    assert.ok(axis(part).distanceTo(axis(collar)) < 1e-6);
+  }
+  disposeModel(model);
+});
+
+test("side fins extend past both rotor faces and turn with the assembly", () => {
+  const model = createReactor(theme,selectLevels("solo",1));
+  const fins = model.getObjectByName("innerRings_fins");
+  const bounds = new Box3().setFromObject(fins,true);
+  assert.ok(bounds.max.z > 80 * theme.innerScale);
+  assert.equal(bounds.min.z,-bounds.max.z);
+  pose(model,3);
+  const local = fins.quaternion.clone();
+  assert.ok(local.angleTo(new Quaternion()) > .1);
+  model.rotation.y = Math.PI/2;
+  pose(model,3);
+  assert.ok(fins.getWorldQuaternion(new Quaternion()).angleTo(model.quaternion.clone().multiply(local)) < 1e-6);
+  disposeModel(model);
 });

@@ -43,14 +43,15 @@ export function builder(settings, pixelsPerUnit = 0) {
       return Math.max(minimum, Math.ceil(Math.abs(span) * Math.sqrt(radius * pixelsPerUnit / 2.8)));
     }
     // Sweep a radial profile along an arc. Each sample is [radius,z,alpha].
-    function sweep(a, span, role, profile, close = false) {
+    function sweep(a, span, role, profile, close = false, fade = false) {
       const radius = Math.max(...profile.map(p => p[0]));
       const tolerance = layer === "core" ? .24 : layer === "postEffects" ? 6 : 1.8;
       const segments = curveSteps(radius,span,Math.max(1,Math.ceil(span * Math.sqrt(radius / tolerance))));
       let prev;
       for (let i=0; i<=segments; i++) {
         const angle = a + span*(i/segments - .5);
-        const row = profile.map(([r,z,alpha]) => vertex(polar(r,angle,z),role,alpha));
+        const gain = fade ? .12 + .88 * Math.sin(Math.PI * i / segments) : 1;
+        const row = profile.map(([r,z,alpha]) => vertex(polar(r,angle,z),role,alpha*gain));
         if (prev) {
           for (let j=1; j<row.length; j++) quad(prev[j-1],prev[j],row[j],row[j-1]);
         }
@@ -58,13 +59,26 @@ export function builder(settings, pixelsPerUnit = 0) {
         prev = row;
       }
     }
-    function arc(r,a,span,width,z,role,alpha = 1,halo = 0) {
+    function arc(r,a,span,width,z,role,alpha = 1,halo = 0,fade = false) {
       const half = width/2;
       if (halo && settings.glow) {
         const light = alpha * settings.glow * .25;
-        sweep(a,span,role,[[r-halo,z,0],[r,z,light],[r+halo,z,0]]);
+        sweep(a,span,role,[[r-halo,z,0],[r,z,light],[r+halo,z,0]],false,fade);
       }
-      sweep(a,span,role,[[r-half,z,alpha],[r+half,z,alpha]]);
+      sweep(a,span,role,[[r-half,z,alpha],[r+half,z,alpha]],false,fade);
+    }
+    // A closed triangular section keeps the arc visible edge-on.
+    function solidArc(r,a,span,width,z,role,alpha,fade = false) {
+      const half = width/2;
+      const depth = Math.min(half,2.4);
+      const section = [[r-half,z-depth,alpha],[r,z+depth,alpha],[r+half,z-depth,alpha]];
+      sweep(a,span,role,[...section,section[0]],false,fade);
+      for (const sign of [-1,1]) {
+        const [p,q,t] = section.map(([radius,h]) => polar(radius,a+sign*span/2,h));
+        const end = fade ? alpha*.12 : alpha;
+        if (sign < 0) triangle(p,t,q,role,end);
+        else triangle(p,q,t,role,end);
+      }
     }
     function ring(r,width,z,role,alpha,halo) {
       arc(r,0,turn,width,z,role,alpha,halo);
@@ -111,7 +125,7 @@ export function builder(settings, pixelsPerUnit = 0) {
     function triangle(a, b, c, role, alpha) {
       indices.push(vertex(a, role, alpha), vertex(b, role, alpha), vertex(c, role, alpha));
     }
-    return { sweep,arc,ring,beam,dot,strip,triangle,curveSteps };
+    return { sweep,arc,solidArc,ring,beam,dot,strip,triangle,curveSteps };
   }
 
   function finish() {
@@ -153,6 +167,7 @@ export function builder(settings, pixelsPerUnit = 0) {
       }
       const mesh = new Mesh(geometry, surface);
       mesh.name = layer + "_" + (options.part ?? model.children.length);
+      if (options.sway) mesh.userData.sway = options.sway;
       if (options.dragSpin) mesh.userData.dragSpin = options.dragSpin;
       if (options.billboard) mesh.userData.billboard = true;
       if (layer === "core") {
@@ -183,12 +198,13 @@ export function builder(settings, pixelsPerUnit = 0) {
 }
 
 export function pose(model, seconds, dragAngle = 0) {
-  // Cancel the operator's view rotation on the central assembly only.
-  // Local animation is evaluated from its original basis on every frame.
+  // Only the glow faces the camera. All solid parts inherit the model rotation.
+  const facing = 1 - 2 * (model.quaternion.x**2 + model.quaternion.y**2);
+  const capLight = .14 + .86 * facing**2;
   inverseView.copy(model.quaternion).invert();
   for (const mesh of model.children) {
-    const { layer, basis, seconds: duration, dragSpin, pulse, billboard, baseScale } = mesh.userData;
-    if (pulse !== undefined) mesh.material.opacity = 1 - pulse * Math.sin(seconds * 1.2)**2;
+    const { basis, seconds: duration, dragSpin, pulse, billboard, baseScale } = mesh.userData;
+    if (pulse !== undefined) mesh.material.opacity = capLight * (1 - pulse * Math.sin(seconds * 1.2)**2);
     if (billboard) {
       mesh.quaternion.copy(inverseView);
       mesh.scale.setScalar((baseScale ?? 1) * (1 + .013 * Math.sin(seconds * 2.4)));
@@ -197,8 +213,9 @@ export function pose(model, seconds, dragAngle = 0) {
     mesh.quaternion.fromArray(basis);
     const angle = (duration ? -turn * seconds / duration : 0) + dragAngle * (dragSpin ?? 0);
     if (angle) mesh.quaternion.multiply(spin.setFromAxisAngle(zAxis,angle));
-    if (!dragSpin && (layer === "core" || layer === "innerRings")) {
-      mesh.quaternion.premultiply(inverseView);
+    if (mesh.userData.sway) {
+      const tilt = Math.PI / 120 * Math.sin(seconds * mesh.userData.sway);
+      mesh.quaternion.premultiply(spin.setFromAxisAngle(xAxis,tilt));
     }
   }
 }

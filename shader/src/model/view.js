@@ -78,12 +78,7 @@ export function mountReactor(container, initial, interactive = false, selection 
     let arcsOnly = false, lastX, lastY;
     canvas.addEventListener("pointerdown",e => {
       if (!e.isPrimary) return;
-      const rect = canvas.getBoundingClientRect();
-      const x = (e.clientX-rect.left)/rect.width - .5;
-      const y = (e.clientY-rect.top)/rect.height - .5;
-      const radius = Math.hypot(x,y) * 1000 / camera.zoom / (settings.innerScale ?? .75);
-      // Lock the gesture at pointer-down so crossing the rim cannot switch modes.
-      arcsOnly = selection.includes(levels[1]) && (e.shiftKey || (radius > 129 && radius < 198));
+      arcsOnly = selection.includes(levels[1]) && e.shiftKey;
       lastX = e.clientX;
       lastY = e.clientY;
       canvas.setPointerCapture(e.pointerId);
@@ -99,7 +94,7 @@ export function mountReactor(container, initial, interactive = false, selection 
         dragAngle += r2 > 100 ? Math.atan2(y*dx - x*dy, r2 + x*dx + y*dy) : dx*.009;
       } else {
         yaw += dx*.009;
-        pitch = Math.max(-1.5,Math.min(1.5,pitch+dy*.009));
+        pitch += dy*.009;
       }
       lastX = e.clientX;
       lastY = e.clientY;

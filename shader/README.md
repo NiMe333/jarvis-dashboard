@@ -4,7 +4,7 @@ Zaženi `npm --prefix shader run dev` iz korenske mape projekta in odpri [urejev
 
 ## Delo po nivojih
 
-V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Through this level** mu doda vse prejšnje nivoje, **Full reactor** pa prikaže celotno sestavo. Z miško lahko obračaš zunanje nivoje in prehodne loke. Jedro in notranji obroči ostanejo obrnjeni proti tebi. **Front view** ponastavi pogled. Za ustavitev animacije nastavi **Speed** na 0.
+V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Through this level** mu doda vse prejšnje nivoje, **Full reactor** pa prikaže celotno sestavo. Z vlečenjem lahko vse prikazane nivoje skupaj zavrtiš za 360° po obeh oseh. **Front view** ponastavi pogled. Za ustavitev animacije nastavi **Speed** na 0.
 
 | Nivo | Izvorna datoteka | Vsebina |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ V [01-core.js](src/model/levels/01-core.js) se mreža vrti okoli lastne osi, sij
 
 ## 02 / Inner rings
 
-V [02-inner-rings.js](src/model/levels/02-inner-rings.js) je ob jedru pritrjen svetlobni obroč. Navitja in skala se samodejno vrtijo v nasprotnih smereh, ročno obračanje pa jih ne nagne. Trije nizi lokov in črtkane oznake se samodejno vrtijo z različnimi hitrostmi. Po spustu miške loki ohranijo ročni zamik in nadaljujejo vrtenje. Vlečenje po območju lokov ali **Shift + vlečenje** obrne samo loke. Vlečenje po sredini obrača zunanje nivoje in loke. **Front view** povrne prvotno orientacijo. Sprednja in zadnja stran si delita geometrijo. Med njima so bočne ploskve navitij, stekla in obročev. Drsnik **Core + rings** spreminja velikost nivojev 01 in 02 skupaj (`innerScale`, privzeto 0,75). Ostale nastavitve so v razdelku `rings` datoteke [theme.json](src/vector/theme.json).
+V [02-inner-rings.js](src/model/levels/02-inner-rings.js) se svetlobni obroč ob jedru počasi nagiba za največ 1,5° v vsako smer. Njegove črtice se vrtijo osemkrat počasneje od navitij. Navitja in skala se samodejno vrtijo v nasprotnih smereh. Pri pogledu s strani sij ploskev oslabi. Trije nizi lokov in črtkane oznake se samodejno vrtijo z različnimi hitrostmi. Po spustu miške loki ohranijo ročni zamik in nadaljujejo vrtenje. **Shift + vlečenje** obrne samo loke. **Front view** povrne prvotno orientacijo. Sprednja in zadnja stran si delita geometrijo. Med njima so bočne ploskve navitij, stekla in obročev. Drsnik **Core + rings** spreminja velikost nivojev 01 in 02 skupaj (`innerScale`, privzeto 0,75). Ostale nastavitve so v razdelku `rings` datoteke [theme.json](src/vector/theme.json).
 
 | Nastavitev | Ključ | Učinek |
 | --- | --- | --- |

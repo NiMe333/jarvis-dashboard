@@ -1,6 +1,6 @@
 import defaults from "../../vector/theme.json" with { type: "json" };
 import { Vector3 } from "three";
-import { repeat, turn } from "../helpers.js";
+import { turn } from "../helpers.js";
 import { polar } from "../mesh.js";
 import { coreGrid } from "./core-grid.js";
 
@@ -51,7 +51,8 @@ function shell(batch, grid, period, options) {
     const corner = angle => surface[i].clone()
       .addScaledVector(tangent,Math.cos(angle)*size)
       .addScaledVector(bitangent,Math.sin(angle)*size);
-    repeat(6, angle => triangle(surface[i],corner(angle),corner(angle+turn/6),"white",.93));
+    const first = corner(0);
+    for (let j=1; j<5; j++) triangle(first,corner(j*turn/6),corner((j+1)*turn/6),"white",.93);
   }
 }
 
@@ -95,8 +96,8 @@ function innerStar(batch, grid, period, options) {
 // Each radial gradient is a single mesh with color stops baked into its vertices.
 function glowLayer(batch, part, power, stops) {
   if (!power) return;
-  const { strip } = batch("core", 0, 0, 0, { part, billboard: true });
-  const steps = 72;
+  const { strip, curveSteps } = batch("core", 0, 0, 0, { part, billboard: true });
+  const steps = curveSteps(stops.at(-1)[0],turn,42);
   strip(Array.from({length: steps+1}, (_,i) =>
     stops.map(([r,role,alpha]) => [polar(r,-turn*i/steps,0),role,alpha*power])
   ));
