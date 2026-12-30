@@ -1,8 +1,8 @@
 import { OrthographicCamera, Scene, WebGLRenderer } from "three";
-import { createReactor } from "./reactor.js";
+import { createReactor, levels } from "./reactor.js";
 import { disposeModel, pose } from "./mesh.js";
 
-export function mountReactor(container, initial, interactive = false) {
+export function mountReactor(container, initial, interactive = false, selection = levels) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", { alpha:true, antialias:true, powerPreference:"low-power" });
   if (!context) return null;
@@ -11,7 +11,12 @@ export function mountReactor(container, initial, interactive = false) {
   const camera = new OrthographicCamera(-500,500,500,-500,1,2500);
   camera.position.z = 1200;
   let settings = initial;
-  let model = createReactor(settings);
+  function frameSelection(selected) {
+    camera.zoom = 500 / Math.max(...selected.map(level => level.extent));
+    camera.updateProjectionMatrix();
+  }
+  frameSelection(selection);
+  let model = createReactor(settings, selection);
   scene.add(model);
   container.replaceChildren(canvas);
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -76,9 +81,10 @@ export function mountReactor(container, initial, interactive = false) {
     colors(layer) { return model.userData.palette[layer]; },
     sync,
     front() { pitch = 0; yaw = 0; draw(); },
-    update(next) {
+    update(next, selected = levels) {
       settings = next;
-      const replacement = createReactor(next);
+      const replacement = createReactor(next, selected);
+      frameSelection(selected);
       scene.remove(model);
       disposeModel(model);
       model = replacement;

@@ -1,9 +1,6 @@
 # JARVIS vector core
 
-Run `npm --prefix shader run dev` from the repository root and open http://127.0.0.1:5190/. The dashboard and editor use the 3D reactor in `../model` by default. Both share the geometry tables and theme with this SVG fallback. Select SVG in the editor to compare. Drag the 3D preview to rotate it and use **Front view** to reset the angle.
-
-**Export GLB** saves the static front pose with one mesh per rotating assembly, vertex colors and signed rotation periods in mesh extras. The dashboard animates those meshes at runtime. Other glTF viewers may blend translucent colors differently.
- The old GLSL files are retained for reference.
+The [3D reactor guide](../../README.md) covers the editor, numbered levels, core controls and GLB export. Select **SVG** in the editor for the complete vector fallback. It shares the palette and layer opacity with the 3D model and uses its own geometry. The original GLSL files remain in `../shaders` for reference.
 
 Choose **All layers** to change the palette, or select a layer to override its colors. **Use global colors** clears the selected layer's overrides. The background starts transparent. Raise its opacity to see the blueprint. Set speed to zero to pause.
 

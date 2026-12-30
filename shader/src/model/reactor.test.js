@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Box3, Vector3 } from "three";
+import { Box3, Quaternion, Vector3 } from "three";
+import { coreGrid } from "./levels/core-grid.js";
 import { theme } from "../vector/index.js";
-import { createReactor } from "./reactor.js";
+import { createReactor, levels, selectLevels } from "./reactor.js";
 import { disposeModel, pose } from "./mesh.js";
 
 test("reactor uses bounded, indexed geometry with real depth", () => {
@@ -10,9 +11,15 @@ test("reactor uses bounded, indexed geometry with real depth", () => {
   const bounds = new Box3().setFromObject(model);
   const size = bounds.getSize(new Vector3());
   assert.ok(size.z > 500);
-  const core = model.children.find(mesh => mesh.name.startsWith("core_"));
-  const center = new Box3().setFromObject(core).getCenter(new Vector3());
-  assert.ok(Math.hypot(center.x,center.y) < 1);
+  // Raised facets move the shell's bounds independently of its pivot.
+  const shell = model.getObjectByName("core_shell");
+  const plasma = model.getObjectByName("core_plasma");
+  for (const t of [0, 7, 18]) {
+    pose(model,t);
+    const center = new Box3().setFromObject(plasma,true).getCenter(new Vector3());
+    assert.ok(center.length() < .01);
+    assert.ok(center.distanceTo(shell.getWorldPosition(new Vector3())) < .01);
+  }
   assert.ok(model.children.length < 50);
   let triangles = 0;
   for (const {geometry} of model.children) {
@@ -33,13 +40,28 @@ test("reactor uses bounded, indexed geometry with real depth", () => {
   disposeModel(model);
 });
 
+test("core keeps its smaller scale throughout the glow pulse", () => {
+  const model = createReactor(theme,selectLevels("solo",0));
+  for (const t of [0,1,2]) {
+    pose(model,t);
+    for (const part of model.children) {
+      const expected = .9 * theme.innerScale * (part.userData.billboard ? 1 + .013 * Math.sin(t*2.4) : 1);
+      assert.deepEqual(part.scale.toArray(),[expected,expected,expected]);
+    }
+  }
+  disposeModel(model);
+});
+
 test("rotation uses the original periods and leaves fixed layers stationary", () => {
   const model = createReactor(theme);
   pose(model,2);
   const core = model.children.find(mesh => mesh.name.startsWith("core_"));
-  assert.ok(Math.abs(core.rotation.z + .36) < 1e-6);
+  const basis = new Quaternion().fromArray(core.userData.basis);
+  const local = basis.invert().multiply(core.quaternion);
+  const expected = new Quaternion().setFromAxisAngle(new Vector3(0,0,1), -2 * theme.core.rotation);
+  assert.ok(local.angleTo(expected) < 1e-6);
   for (const mesh of model.children) {
-    if (!mesh.userData.seconds) assert.deepEqual(mesh.quaternion.toArray(),mesh.userData.basis);
+    if (!mesh.userData.seconds && !mesh.userData.billboard) assert.deepEqual(mesh.quaternion.toArray(),mesh.userData.basis);
   }
   disposeModel(model);
 });
@@ -49,5 +71,253 @@ test("opacity can remove an entire layer from the render", () => {
   settings.layers.panels.opacity = 0;
   const model = createReactor(settings);
   assert.ok(!model.children.some(mesh => mesh.name.startsWith("panels_")));
+  disposeModel(model);
+});
+
+test("every level can render in isolation or together with its predecessors", () => {
+  const settings = structuredClone(theme);
+  for (const layer of Object.values(settings.layers)) layer.opacity = 1;
+  const all = createReactor(settings);
+  assert.deepEqual(new Set(levels.flatMap(level => level.layers)), new Set(Object.keys(settings.layers)));
+  for (const [index, level] of levels.entries()) {
+    for (const mode of ["solo", "through"]) {
+      const selection = selectLevels(mode, index);
+      const model = createReactor(settings, selection);
+      const expected = mode === "solo" ? level.layers : levels.slice(0,index+1).flatMap(l => l.layers);
+      assert.deepEqual(new Set(model.children.map(mesh => mesh.userData.layer)), new Set(expected));
+      const reference = all.children.filter(mesh => expected.includes(mesh.userData.layer));
+      assert.equal(model.children.length, reference.length);
+      model.children.forEach((mesh, i) => {
+        assert.deepEqual(mesh.geometry.attributes.position.array, reference[i].geometry.attributes.position.array);
+      });
+      disposeModel(model);
+    }
+  }
+  disposeModel(all);
+});
+
+test("the first level is centered, spans both sides of the origin and can stop spinning", () => {
+  const settings = structuredClone(theme);
+  settings.core.rotation = 0;
+  const model = createReactor(settings, selectLevels("solo", 0));
+  assert.deepEqual(model.children.map(mesh => mesh.name), ["core_shell", "core_hub", "core_innerGlow", "core_outerGlow", "core_plasma"]);
+  const shell = model.getObjectByName("core_shell");
+  const bounds = new Box3().setFromObject(shell, true);
+  assert.ok(bounds.min.z <= -43.2 * theme.innerScale && bounds.max.z >= 43.2 * theme.innerScale);
+  assert.ok(bounds.max.x < levels[0].extent);
+  const initial = shell.quaternion.clone();
+  pose(model, 10);
+  assert.ok(shell.quaternion.equals(initial));
+  disposeModel(model);
+});
+
+test("all triangle edges are shared by two outward-facing faces at every density", () => {
+  for (const frequency of [2,3,4,5]) for (const irregularity of [0,.95,1]) {
+    const { vertices, faces, edges } = coreGrid(frequency, irregularity);
+    assert.equal(faces.length, 20 * frequency ** 2);
+    assert.equal(vertices.length - edges.length + faces.length, 2);
+    const counts = new Map();
+    for (const face of faces) {
+      const [a,b,c] = face.map(i => vertices[i]);
+      assert.ok(b.clone().sub(a).cross(c.clone().sub(a)).dot(a) > 0);
+      for (let j = 0; j < 3; j++) {
+        const pair = [face[j], face[(j + 1) % 3]].sort((x,y) => x-y).join(":");
+        counts.set(pair, (counts.get(pair) ?? 0) + 1);
+      }
+    }
+    assert.equal(counts.size, edges.length);
+    assert.ok([...counts.values()].every(count => count === 2));
+    assert.ok(vertices.every(p => Math.abs(p.length()-1) < 1e-6));
+  }
+});
+
+test("every triangle has a centered peak at the same radius", () => {
+  for (const density of [2,3,4,5]) {
+    const { vertices, faces, tips } = coreGrid(density,.95,.8);
+    assert.equal(tips.length,faces.length);
+    for (const [i,face] of faces.entries()) {
+      const center = new Vector3();
+      for (const index of face) center.add(vertices[index]);
+      assert.ok(center.setLength(1.12).distanceTo(tips[i]) < 1e-6);
+    }
+  }
+});
+
+test("relief keeps outward winding and leaves the wire lattice unchanged", () => {
+  for (const density of [2,3,4,5]) {
+    const { vertices, faces, tips } = coreGrid(density,1,1);
+    const flat = coreGrid(density,1,0);
+    assert.equal(flat.tips.length,0);
+    assert.deepEqual(vertices,flat.vertices);
+    for (const [i,face] of faces.entries()) {
+      for (let j=0; j<3; j++) {
+        const a = vertices[face[j]], b = vertices[face[(j+1)%3]];
+        assert.ok(b.clone().sub(a).cross(tips[i].clone().sub(a)).dot(a) > 0);
+      }
+    }
+  }
+});
+
+test("shell completes a full revolution around its tilted axis", () => {
+  const model = createReactor(theme, selectLevels("solo",0));
+  const shell = model.getObjectByName("core_shell");
+  const initial = shell.quaternion.clone();
+  const period = 2 * Math.PI / theme.core.rotation;
+  pose(model, period / 2);
+  assert.ok(Math.abs(initial.angleTo(shell.quaternion) - Math.PI) < 1e-6);
+  pose(model, period);
+  assert.ok(initial.angleTo(shell.quaternion) < 1e-6);
+  disposeModel(model);
+});
+
+test("energy can be disabled independently from the shell", () => {
+  const settings = structuredClone(theme);
+  settings.core.energy = 0;
+  const model = createReactor(settings, selectLevels("solo",0));
+  assert.ok(model.getObjectByName("core_shell"));
+  assert.equal(model.getObjectByName("core_plasma"), undefined);
+  disposeModel(model);
+});
+
+test("the inner star rotates with the shell without cross links", () => {
+  const settings = structuredClone(theme);
+  const selection = selectLevels("solo",0);
+  const reactor = createReactor(settings,selection);
+  assert.equal(reactor.getObjectByName("core_links"),undefined);
+  const [shell,hub] = ["shell","hub"].map(name =>
+    reactor.getObjectByName("core_" + name));
+  for (const t of [0, 3, 11, 25]) {
+    pose(reactor,t);
+    assert.ok(shell.quaternion.angleTo(hub.quaternion) < 1e-6);
+  }
+  // Each beam end is a square section. Average opposite corners to
+  // locate the twelve star tips.
+  function endpoint(mesh,i) {
+    const {position} = mesh.geometry.attributes;
+    return new Vector3().fromBufferAttribute(position,i)
+      .lerp(new Vector3().fromBufferAttribute(position,i+2),.5);
+  }
+  const inner = Array.from({length:hub.geometry.attributes.position.count/4},(_,i) => endpoint(hub,4*i));
+  const tips = inner.filter(p => p.length() > settings.core.orbSize + 10);
+  const uniqueTips = new Set(tips.map(p => p.toArray().map(x => x.toFixed(3)).join(",")));
+  assert.equal(uniqueTips.size,12);
+  // Five spokes and five thin edges to adjacent tips meet at each point.
+  assert.equal(tips.length,12*10);
+  assert.equal(inner.length,2*(60+30+30));
+  settings.core.weave = 0;
+  const simple = createReactor(settings,selection);
+  assert.ok(!simple.getObjectByName("core_links") && !simple.getObjectByName("core_hub"));
+  assert.deepEqual(simple.getObjectByName("core_shell").geometry.attributes.position.array,
+    reactor.getObjectByName("core_shell").geometry.attributes.position.array);
+  disposeModel(simple);
+  disposeModel(reactor);
+});
+
+test("the centered energy sphere follows the radius control without changing the shell", () => {
+  for (const orbSize of [4,10,15]) {
+    const settings = structuredClone(theme);
+    settings.core.orbSize = orbSize;
+    const model = createReactor(settings, selectLevels("solo",0));
+    const {position} = model.getObjectByName("core_plasma").geometry.attributes;
+    const p = new Vector3();
+    for (let i=0; i<position.count; i++) {
+      assert.ok(Math.abs(p.fromBufferAttribute(position,i).length()-orbSize) < 1e-5);
+    }
+    assert.ok(model.getObjectByName("core_shell"));
+    disposeModel(model);
+  }
+});
+
+test("inner and outer glow can be adjusted independently without changing the shell", () => {
+  const selection = selectLevels("solo",0);
+  const reference = createReactor(theme, selection);
+  for (const key of ["innerGlow","outerGlow"]) {
+    const settings = structuredClone(theme);
+    settings.core[key] = 0;
+    const model = createReactor(settings,selection);
+    assert.equal(model.getObjectByName("core_" + key),undefined);
+    assert.equal(model.children.length,reference.children.length-1);
+    for (const part of model.children) {
+      const expected = reference.getObjectByName(part.name).geometry.attributes;
+      for (const attr of ["color","position"]) {
+        assert.deepEqual(part.geometry.attributes[attr].array,expected[attr].array);
+      }
+    }
+    disposeModel(model);
+  }
+  disposeModel(reference);
+});
+
+test("plasma fades to transparent at the silhouette even without a halo", () => {
+  const settings = structuredClone(theme);
+  settings.core.halo = 0;
+  const model = createReactor(settings, selectLevels("solo",0));
+  const plasma = model.getObjectByName("core_plasma");
+  const { position, color } = plasma.geometry.attributes;
+  const samples = [];
+  for (let i=0; i<position.count; i++) {
+    if (Math.abs(position.getZ(i)) < 1e-5) assert.equal(color.getW(i),0);
+    samples.push(color.getW(i));
+  }
+  assert.ok(Math.max(...samples) > 0);
+  assert.ok(Math.min(...samples) === 0);
+  model.rotation.set(.4,Math.PI/2,0);
+  pose(model,3);
+  assert.ok(model.quaternion.clone().multiply(plasma.quaternion).angleTo(new Quaternion()) < 1e-6);
+  disposeModel(model);
+});
+
+test("inner rings surround the core and counter-rotate around a fixed collar", () => {
+  const selection = selectLevels("solo",1);
+  const model = createReactor(theme,selection);
+  const [collar,rotor,rim] = ["collar","rotor","rim"].map(part =>
+    model.getObjectByName("innerRings_" + part));
+  assert.equal(collar.userData.seconds,0);
+  assert.ok(rotor.userData.seconds * rim.userData.seconds < 0);
+  const bounds = new Box3().setFromObject(model,true);
+  assert.equal(bounds.max.z,28 * theme.innerScale);
+  assert.equal(bounds.min.z,-bounds.max.z);
+  for (const front of [collar,rotor,rim]) {
+    const back = model.getObjectByName(front.name + "_back");
+    assert.equal(back.geometry,front.geometry);
+    assert.equal(back.scale.z,-front.scale.z);
+    assert.equal(back.userData.seconds,front.userData.seconds);
+  }
+  for (const part of model.children) {
+    const {position} = part.geometry.attributes;
+    for (let i=0;i<position.count;i++) {
+      const r = Math.hypot(position.getX(i),position.getY(i));
+      assert.ok(r > 45 && r < levels[1].extent);
+    }
+  }
+  disposeModel(model);
+  const settings = structuredClone(theme);
+  settings.rings.rotation = 0;
+  settings.innerScale = 1;
+  settings.rings.depth = 1.5;
+  const stationary = createReactor(settings,selection);
+  pose(stationary,10);
+  const expanded = new Box3().setFromObject(stationary,true);
+  assert.equal(expanded.min.z,-42);
+  assert.equal(expanded.max.z,42);
+  assert.ok(stationary.children.every(part => part.quaternion.equals(new Quaternion())));
+  disposeModel(stationary);
+});
+
+test("inner scale and side attenuation leave the outer levels unchanged", () => {
+  const model = createReactor(theme,selectLevels("through",2));
+  const core = model.getObjectByName("core_shell");
+  const cap = model.getObjectByName("innerRings_rotor");
+  const outer = model.children.find(part => part.userData.layer === "outerRings");
+  assert.equal(cap.scale.x,theme.innerScale);
+  assert.equal(core.scale.x,.9 * theme.innerScale);
+  assert.equal(outer.scale.x,1);
+  for (const angle of [0,Math.PI/2,Math.PI]) {
+    model.rotation.y = angle;
+    pose(model,1);
+    assert.equal(core.material.opacity,1);
+    assert.equal(outer.material.opacity,1);
+    assert.ok(angle === Math.PI/2 ? cap.material.opacity < .2 : cap.material.opacity === 1);
+  }
   disposeModel(model);
 });

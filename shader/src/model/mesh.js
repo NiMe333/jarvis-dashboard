@@ -1,8 +1,8 @@
 import {
-  AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
+  AdditiveBlending, NormalBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, FrontSide,
   Group, Mesh, MeshBasicMaterial, Quaternion, Vector3,
 } from "three";
-import { turn } from "../vector/shapes.js";
+import { turn } from "./helpers.js";
 
 export const polar = (r,a,z) => new Vector3(r*Math.cos(a),r*Math.sin(a),z);
 
@@ -16,12 +16,12 @@ export function builder(settings) {
   const batches = new Map();
   const colors = new Map();
   const roles = {};
-  function batch(layer, seconds = 0, tilt = 0, roll = 0) {
+  function batch(layer, seconds = 0, tilt = 0, roll = 0, options = {}) {
     const { opacity, colors: overrides } = settings.layers[layer];
     const used = roles[layer] ??= new Set();
     const palette = { ...settings.palette, ...overrides };
-    const key = [layer,seconds,tilt,roll].join(":");
-    if (!batches.has(key)) batches.set(key, { layer, seconds, tilt, roll, positions: [], rgba: [], indices: [] });
+    const key = [layer,seconds,tilt,roll,options.part].join(":");
+    if (!batches.has(key)) batches.set(key, { layer, seconds, tilt, roll, options, positions: [], rgba: [], indices: [] });
     const { positions, rgba, indices } = batches.get(key);
 
     function vertex(p, role, strength) {
@@ -40,7 +40,7 @@ export function builder(settings) {
     // Sweep a radial profile along an arc. Each sample is [radius,z,alpha].
     function sweep(a, span, role, profile, close = false) {
       const radius = Math.max(...profile.map(p => p[0]));
-      const tolerance = layer === "postEffects" ? 6 : 1.8;
+      const tolerance = layer === "core" ? .24 : layer === "postEffects" ? 6 : 1.8;
       const segments = Math.max(1,Math.ceil(span * Math.sqrt(radius / tolerance)));
       let prev;
       for (let i=0; i<=segments; i++) {
@@ -81,15 +81,32 @@ export function builder(settings) {
         quad(base+i,base+j,base+j+4,base+i+4);
       }
     }
-    function dot(center,r,role,alpha = 1,fade = false) {
-      const mid = vertex(center,role,alpha);
-      const count = fade ? 12 : 5;
+    function dot(center,r,role,alpha = 1,fade = false,count = fade ? 12 : 5) {
+      // Solid polygons need no center vertex. Reserve a fan for fading halos.
+      const first = positions.length / 3;
+      if (fade) vertex(center,role,alpha);
       for (let j=0;j<count;j++) {
         vertex(polar(r,j*turn/count,0).add(center),role,fade ? 0 : alpha);
-        indices.push(mid,mid+1+j,mid+1+(j+1)%count);
+        if (fade) indices.push(first,first+1+j,first+1+(j+1)%count);
+        else if (j >= 2) indices.push(first,first+j-1,first+j);
       }
     }
-    return { sweep,arc,ring,beam,dot };
+    function strip(rows) {
+      let previous;
+      for (const row of rows) {
+        const current = row.map(([p, role, alpha]) => vertex(p, role, alpha));
+        if (previous) {
+          for (let i = 1; i < row.length; i++) {
+            quad(previous[i-1], current[i-1], current[i], previous[i]);
+          }
+        }
+        previous = current;
+      }
+    }
+    function triangle(a, b, c, role, alpha) {
+      indices.push(vertex(a, role, alpha), vertex(b, role, alpha), vertex(c, role, alpha));
+    }
+    return { sweep,arc,ring,beam,dot,strip,triangle };
   }
 
   function finish() {
@@ -101,7 +118,9 @@ export function builder(settings) {
       blending:AdditiveBlending, toneMapped:false,
     });
     material.forceSinglePass = true;
-    for (const { layer, seconds, tilt, roll, positions, rgba, indices } of batches.values()) {
+    let frontMaterial, wallMaterial, capMaterial;
+    const innerScale = settings.innerScale ?? .85;
+    for (const { layer, seconds, tilt, roll, options, positions, rgba, indices } of batches.values()) {
       if (!settings.layers[layer].opacity || !indices.length) continue;
       // Rotate the local XY plane into the orbit, then spin about its own normal.
       const basis = new Quaternion().setFromAxisAngle(zAxis,roll)
@@ -110,12 +129,46 @@ export function builder(settings) {
       geometry.setAttribute("position",new Float32BufferAttribute(positions,3));
       geometry.setAttribute("color",new Float32BufferAttribute(rgba,4));
       geometry.setIndex(indices);
-      const mesh = new Mesh(geometry,material);
-      mesh.name = layer + "_" + model.children.length;
+      if (options.frontOnly && !frontMaterial) {
+        frontMaterial = material.clone();
+        frontMaterial.side = FrontSide;
+      }
+      let surface = options.frontOnly ? frontMaterial : material;
+      if (layer === "innerRings") {
+        // Translucent side walls filter the light behind them rather than
+        // adding the radiance of every overlapping surface at grazing angles.
+        if (options.mirror) {
+          capMaterial ??= surface.clone();
+          surface = capMaterial;
+        } else {
+          wallMaterial ??= surface.clone();
+          wallMaterial.blending = NormalBlending;
+          surface = wallMaterial;
+        }
+      }
+      const mesh = new Mesh(geometry, surface);
+      mesh.name = layer + "_" + (options.part ?? model.children.length);
+      if (options.billboard) mesh.userData.billboard = true;
+      if (layer === "core") {
+        mesh.userData.baseScale = .9 * innerScale;
+        mesh.scale.setScalar(mesh.userData.baseScale);
+      }
+      mesh.userData.layer = layer;
       mesh.userData.seconds = seconds;
       mesh.quaternion.copy(basis);
       mesh.userData.basis = basis.toArray();
+      if (layer === "innerRings") {
+        mesh.scale.set(innerScale,innerScale,innerScale * options.depth);
+        if (options.mirror) mesh.userData.cap = true;
+        mesh.renderOrder = options.mirror ? 1 : options.part === "edge" ? 3 : 2;
+      }
       model.add(mesh);
+      if (options.mirror) {
+        const back = mesh.clone();
+        back.name += "_back";
+        back.scale.z *= -1;
+        model.add(back);
+      }
     }
     return model;
   }
@@ -123,7 +176,17 @@ export function builder(settings) {
 }
 
 export function pose(model, seconds) {
+  // Both caps have the same projected area when seen from opposite sides.
+  const facing = Math.abs(1 - 2 * (model.quaternion.x**2 + model.quaternion.y**2));
   for (const mesh of model.children) {
+    if (mesh.userData.cap) {
+      mesh.material.opacity = .14 + .86 * facing**2;
+    }
+    if (mesh.userData.billboard) {
+      mesh.quaternion.copy(model.quaternion).invert();
+      mesh.scale.setScalar((mesh.userData.baseScale ?? 1) * (1 + .013 * Math.sin(seconds * 2.4)));
+      continue;
+    }
     const duration = mesh.userData.seconds;
     if (!duration) continue;
     mesh.quaternion.fromArray(mesh.userData.basis)
@@ -132,6 +195,6 @@ export function pose(model, seconds) {
 }
 
 export function disposeModel(model) {
-  for (const mesh of model.children) mesh.geometry.dispose();
+  for (const geometry of new Set(model.children.map(mesh => mesh.geometry))) geometry.dispose();
   for (const material of new Set(model.children.map(mesh => mesh.material))) material.dispose();
 }

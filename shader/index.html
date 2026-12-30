@@ -10,13 +10,30 @@
       <section id="preview" aria-label="Reactor preview"></section>
       <aside>
         <header>JARVIS / CORE</header>
-        <h1>3D editor</h1>
+        <h1>Reactor studio</h1>
+        <div id="inspection">
+          <label>Level<select id="level"></select></label>
+          <label>Show<select id="selection">
+            <option value="solo">Selected only</option>
+            <option value="through">Through this level</option>
+            <option value="all">Full reactor</option>
+          </select></label>
+        </div>
         <div class="view-controls">
           <select id="mode" aria-label="Preview mode"><option>3D</option><option>SVG</option></select>
           <button id="front">Front view</button>
           <button id="glb">Export GLB</button>
         </div>
         <p id="hint">Drag the model to rotate it.</p>
+        <section id="ring-controls">
+          <h2>02 / Inner rings</h2>
+          <div id="rings"></div>
+        </section>
+        <section id="core-controls">
+          <h2>01 / Core</h2>
+          <div id="core"></div>
+        </section>
+        <h2>Palette</h2>
         <label>Color scope<select id="scope"><option value="">All layers</option></select></label>
         <div id="palette"></div>
         <button id="inherit" hidden>Use global colors</button>
@@ -27,7 +44,7 @@
         <footer>
           <button id="reset">Reset</button>
           <button id="theme">Save theme</button>
-          <button id="svg">Export SVG</button>
+          <button id="svg">Full SVG</button>
         </footer>
         <p>To apply your theme to the dashboard, replace <code>shader/src/vector/theme.json</code> with the saved file.</p>
       </aside>

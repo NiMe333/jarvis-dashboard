@@ -42,3 +42,9 @@ p { color: #94b5c3; line-height: 1.5 }
 @media (max-width: 760px) {
   #preview canvas { width: min(100%, 38vh) }
 }
+#inspection { margin-bottom: 16px }
+#inspection label { min-height: 42px }
+#inspection select { width: 65% }
+#level { color: #78eaff }
+#hint { font-size: 13px }
+button:disabled, select:disabled { opacity: .5; cursor: default }

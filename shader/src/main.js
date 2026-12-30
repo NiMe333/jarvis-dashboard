@@ -1,4 +1,5 @@
 import "./style.css";
+import { levels, selectLevels } from "./model/reactor.js";
 import { mountReactor } from "./model/view.js";
 import { theme, renderCore, layerColors } from "./vector/index.js";
 
@@ -6,27 +7,32 @@ const element = id => document.getElementById(id);
 const label = key => key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, c => " " + c.toLowerCase());
 const scope = element("scope");
 const preview = element("preview");
+const level = element("level");
+const selection = element("selection");
+const mode = element("mode");
+levels.forEach(({title}, i) => level.add(new Option(
+  String(i+1).padStart(2, "0") + " / " + title, i
+)));
+level.value = "1";
+selection.value = "through";
+const selected = () => selectLevels(selection.value, Number(level.value));
 let settings = structuredClone(theme);
 
 let view;
 function render() {
-  if (view && element("mode").value === "3D") {
-    view.update(settings);
+  if (view && mode.value === "3D") {
+    view.update(settings, selected());
     return;
   }
-  if (element("mode").value === "3D") {
-    view = mountReactor(preview, settings, true);
+  if (mode.value === "3D") {
+    view = mountReactor(preview, settings, true, selected());
     if (view) return;
-    element("mode").value = "SVG";
-    element("hint").textContent = "WebGL 2 unavailable. Showing SVG.";
+    mode.value = "SVG";
+    element("hint").textContent = "WebGL 2 unavailable. Showing the full SVG.";
   }
   view?.dispose();
   view = null;
   preview.innerHTML = renderCore(settings);
-}
-
-for (const name of Object.keys(theme.layers)) {
-  scope.add(new Option(label(name), name));
 }
 
 function showPalette() {
@@ -53,16 +59,16 @@ function showPalette() {
   element("palette").replaceChildren(...swatches);
 }
 
-function slider(parent, name, target, key, max = 1) {
+function slider(parent, name, target, key, max = 1, min = 0, step = .01) {
   const row = document.createElement("label");
   row.textContent = label(name);
   const input = document.createElement("input");
   const output = document.createElement("output");
-  Object.assign(input, { type: "range", min: 0, max, step: .01, value: target[key] });
-  output.value = Number(input.value).toFixed(2);
+  Object.assign(input, { type: "range", min, max, step, value: target[key] });
+  output.value = Number(input.value).toFixed(step === 1 ? 0 : 2);
   input.oninput = () => {
     target[key] = input.valueAsNumber;
-    output.value = target[key].toFixed(2);
+    output.value = target[key].toFixed(step === 1 ? 0 : 2);
     if (view && key === "speed") {
       view.sync();
     } else if (!view && parent === "layers") {
@@ -77,13 +83,46 @@ function slider(parent, name, target, key, max = 1) {
 
 function load() {
   render();
+  const active = view ? selected().flatMap(item => item.layers) : Object.keys(settings.layers);
+  element("inspection").hidden = !view;
+  element("front").disabled = !view;
+  element("glb").hidden = !view;
+  element("level").disabled = selection.value === "all";
+  element("ring-controls").hidden = !view || !active.includes("innerRings");
+  element("rings").replaceChildren();
+  slider("rings", "core + rings", settings, "innerScale", 1.1, .5);
+  slider("rings", "depth", settings.rings, "depth", 1.5, .5);
+  slider("rings", "coil light", settings.rings, "copper", 2);
+  slider("rings", "glass light", settings.rings, "glass", 2);
+  slider("rings", "rim light", settings.rings, "rim", 2);
+  slider("rings", "spin (rad/s)", settings.rings, "rotation", .5);
+  element("core-controls").hidden = !view || !active.includes("core");
+  const previous = scope.value;
+  scope.replaceChildren(new Option("Global palette", ""));
+  for (const name of active) scope.add(new Option(label(name), name));
+  scope.value = view && selection.value !== "all"
+    ? levels[Number(level.value)].layers[0]
+    : active.includes(previous) ? previous : "";
   showPalette();
+  element("core").replaceChildren();
+  slider("core", "density", settings.core, "density", 5, 2, 1);
+  slider("core", "irregularity", settings.core, "irregularity");
+  slider("core", "relief", settings.core, "relief");
+  slider("core", "inner star", settings.core, "weave", 1.5);
+  slider("core", "energy", settings.core, "energy", 2);
+  slider("core", "wire width", settings.core, "wire", 2);
+  slider("core", "node size", settings.core, "nodes", 2);
+  slider("core", "orb radius", settings.core, "orbSize", 15, 4, .5);
+  slider("core", "halo", settings.core, "halo", 2);
+  slider("core", "inner glow", settings.core, "innerGlow", 2);
+  slider("core", "outer glow", settings.core, "outerGlow", 2);
+  slider("core", "spin (rad/s)", settings.core, "rotation", 1);
   element("effects").replaceChildren();
   element("layers").replaceChildren();
   slider("effects", "speed", settings, "speed", 3);
   slider("effects", "glow", settings, "glow");
-  for (const [name, layer] of Object.entries(settings.layers)) {
-    slider("layers", name, layer, "opacity");
+  for (const name of active) {
+    slider("layers", name, settings.layers[name], "opacity");
   }
 }
 
@@ -96,16 +135,18 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-element("mode").onchange = () => {
-  element("hint").textContent = element("mode").value === "3D"
+level.onchange = selection.onchange = load;
+mode.onchange = () => {
+  element("hint").textContent = mode.value === "3D"
     ? "Drag the model to rotate it." : "Vector preview";
-  render();
-  showPalette();
+  load();
 };
 element("front").onclick = () => view?.front();
 element("glb").onclick = async () => {
   const { exportReactor } = await import("./model/export.js");
-  download("jarvis-core.glb", await exportReactor(settings), "model/gltf-binary");
+  const parts = selected();
+  const name = parts.length === 1 ? parts[0].layers[0] : "reactor";
+  download("jarvis-" + name + ".glb", await exportReactor(settings, parts), "model/gltf-binary");
 };
 if (import.meta.hot) import.meta.hot.dispose(() => view?.dispose());
 scope.onchange = showPalette;
