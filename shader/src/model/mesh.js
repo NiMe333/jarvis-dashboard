@@ -1,7 +1,9 @@
+import defaults from "../vector/theme.json" with { type: "json" };
 import {
   AdditiveBlending, NormalBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, FrontSide,
   Group, Mesh, MeshBasicMaterial, Quaternion, Vector3,
 } from "three";
+import { circuitMask, tileHalfSpan, updateCircuit } from "./circuit.js";
 import { turn } from "./helpers.js";
 
 export const polar = (r,a,z) => new Vector3(r*Math.cos(a),r*Math.sin(a),z);
@@ -22,10 +24,11 @@ export function builder(settings, pixelsPerUnit = 0) {
     const used = roles[layer] ??= new Set();
     const palette = { ...settings.palette, ...overrides };
     const key = [layer,seconds,tilt,roll,options.part].join(":");
-    if (!batches.has(key)) batches.set(key, { layer, seconds, tilt, roll, options, positions: [], rgba: [], indices: [] });
-    const { positions, rgba, indices } = batches.get(key);
+    if (!batches.has(key)) batches.set(key, { layer, seconds, tilt, roll, options, uv: options.circuit ? [] : null, positions: [], rgba: [], indices: [] });
+    const { positions, rgba, indices, uv } = batches.get(key);
 
-    function vertex(p, role, strength) {
+    function vertex(p, role, strength, u = .5, v = .0125) {
+      if (uv) uv.push(u,v);
       used.add(role);
       const hex = palette[role];
       if (!hex) throw new Error(`Missing color ${role} in ${layer}`);
@@ -46,7 +49,8 @@ export function builder(settings, pixelsPerUnit = 0) {
     function sweep(a, span, role, profile, close = false, fade = false) {
       const radius = Math.max(...profile.map(p => p[0]));
       const tolerance = layer === "core" ? .24 : layer === "postEffects" ? 6 : 1.8;
-      const segments = curveSteps(radius,span,Math.max(1,Math.ceil(span * Math.sqrt(radius / tolerance))));
+      const stepsPerRadian = layer === "outerRings" ? 6 : Math.sqrt(radius / tolerance);
+      const segments = curveSteps(radius,span,Math.max(1,Math.ceil(span * stepsPerRadian)));
       let prev;
       for (let i=0; i<=segments; i++) {
         const angle = a + span*(i/segments - .5);
@@ -111,9 +115,10 @@ export function builder(settings, pixelsPerUnit = 0) {
       }
     }
     function strip(rows) {
+      const start = positions.length/3;
       let previous;
       for (const row of rows) {
-        const current = row.map(([p, role, alpha]) => vertex(p, role, alpha));
+        const current = row.map(args => vertex(...args));
         if (previous) {
           for (let i = 1; i < row.length; i++) {
             quad(previous[i-1], current[i-1], current[i], previous[i]);
@@ -121,11 +126,21 @@ export function builder(settings, pixelsPerUnit = 0) {
         }
         previous = current;
       }
+      return start;
     }
     function triangle(a, b, c, role, alpha) {
       indices.push(vertex(a, role, alpha), vertex(b, role, alpha), vertex(c, role, alpha));
     }
-    return { sweep,arc,solidArc,ring,beam,dot,strip,triangle,curveSteps };
+    // Bake a local rotation into just this part, keeping a single draw call.
+    function rotated(pivot,rotation,draw) {
+      const start = positions.length;
+      draw();
+      const p = new Vector3();
+      for (let i=start;i<positions.length;i+=3) {
+        p.fromArray(positions,i).sub(pivot).applyQuaternion(rotation).add(pivot).toArray(positions,i);
+      }
+    }
+    return { sweep,arc,solidArc,ring,beam,dot,strip,triangle,curveSteps,rotated };
   }
 
   function finish() {
@@ -137,9 +152,9 @@ export function builder(settings, pixelsPerUnit = 0) {
       blending:AdditiveBlending, toneMapped:false,
     });
     material.forceSinglePass = true;
-    let frontMaterial, wallMaterial, capMaterial;
-    const innerScale = settings.innerScale ?? .75;
-    for (const { layer, seconds, tilt, roll, options, positions, rgba, indices } of batches.values()) {
+    let frontMaterial, wallMaterial, capMaterial, circuitMaterial;
+    const innerScale = settings.innerScale ?? defaults.innerScale;
+    for (const { layer, seconds, tilt, roll, options, positions, rgba, indices, uv } of batches.values()) {
       if (!settings.layers[layer].opacity || !indices.length) continue;
       // Rotate the local XY plane into the orbit, then spin about its own normal.
       const basis = new Quaternion().setFromAxisAngle(zAxis,roll)
@@ -153,6 +168,15 @@ export function builder(settings, pixelsPerUnit = 0) {
         frontMaterial.side = FrontSide;
       }
       let surface = options.frontOnly ? frontMaterial : material;
+      if (uv) {
+        geometry.setAttribute("uv",new Float32BufferAttribute(uv,2));
+        if (!circuitMaterial) {
+          circuitMaterial = material.clone();
+          circuitMaterial.alphaMap = circuitMask();
+          model.userData.circuit = circuitMaterial.alphaMap;
+        }
+        surface = circuitMaterial;
+      }
       if (layer === "innerRings" && options.depth) {
         // Translucent side walls filter the light behind them rather than
         // adding the radiance of every overlapping surface at grazing angles.
@@ -166,6 +190,7 @@ export function builder(settings, pixelsPerUnit = 0) {
         }
       }
       const mesh = new Mesh(geometry, surface);
+      if (options.instruments) mesh.userData.instruments = options.instruments;
       mesh.name = layer + "_" + (options.part ?? model.children.length);
       if (options.sway) mesh.userData.sway = options.sway;
       if (options.dragSpin) mesh.userData.dragSpin = options.dragSpin;
@@ -197,7 +222,27 @@ export function builder(settings, pixelsPerUnit = 0) {
   return { batch,finish };
 }
 
+// Keep readouts legible through either side of the rotating glass.
+const along = new Vector3(), across = new Vector3(), origin = new Vector3();
+function orientReadouts(mesh,rotation) {
+  const {position,uv} = mesh.geometry.attributes;
+  for (const {start,end,v} of mesh.userData.instruments) {
+    origin.fromBufferAttribute(position,start);
+    along.fromBufferAttribute(position,end).sub(origin).applyQuaternion(mesh.quaternion).applyQuaternion(rotation);
+    across.fromBufferAttribute(position,start+2).sub(origin).applyQuaternion(mesh.quaternion).applyQuaternion(rotation);
+    const reverse = along.x<0;
+    const invert = (along.x*across.y-along.y*across.x<0)!==reverse;
+    if ((uv.getX(start)===1)===reverse && (uv.getY(start)>v)===invert) continue;
+    for (let i=start;i<=end;i+=3) {
+      const u = (i-start)/(end-start);
+      for (let j=0;j<3;j++) uv.setXY(i+j,reverse ? 1-u : u,v+(j-1)*(invert ? -tileHalfSpan : tileHalfSpan));
+    }
+    uv.needsUpdate = true;
+  }
+}
+
 export function pose(model, seconds, dragAngle = 0) {
+  if (model.userData.circuit) updateCircuit(model.userData.circuit,seconds);
   // Only the glow faces the camera. All solid parts inherit the model rotation.
   const facing = 1 - 2 * (model.quaternion.x**2 + model.quaternion.y**2);
   const capLight = .14 + .86 * facing**2;
@@ -213,6 +258,7 @@ export function pose(model, seconds, dragAngle = 0) {
     mesh.quaternion.fromArray(basis);
     const angle = (duration ? -turn * seconds / duration : 0) + dragAngle * (dragSpin ?? 0);
     if (angle) mesh.quaternion.multiply(spin.setFromAxisAngle(zAxis,angle));
+    if (mesh.userData.instruments) orientReadouts(mesh,model.quaternion);
     if (mesh.userData.sway) {
       const tilt = Math.PI / 120 * Math.sin(seconds * mesh.userData.sway);
       mesh.quaternion.premultiply(spin.setFromAxisAngle(xAxis,tilt));
@@ -221,6 +267,7 @@ export function pose(model, seconds, dragAngle = 0) {
 }
 
 export function disposeModel(model) {
+  model.userData.circuit?.dispose();
   for (const geometry of new Set(model.children.map(mesh => mesh.geometry))) geometry.dispose();
   for (const material of new Set(model.children.map(mesh => mesh.material))) material.dispose();
 }

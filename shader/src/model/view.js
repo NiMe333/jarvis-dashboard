@@ -1,3 +1,4 @@
+import defaults from "../vector/theme.json" with { type: "json" };
 import { OrthographicCamera, Scene, WebGLRenderer } from "three";
 import { createReactor, levels } from "./reactor.js";
 import { disposeModel, pose } from "./mesh.js";
@@ -19,7 +20,7 @@ export function mountReactor(container, initial, interactive = false, selection 
   let settings = initial;
   function frameSelection(selected) {
     const extent = Math.max(...selected.map(level => level.extent));
-    const tracks = selected.includes(levels[1]) ? 200 * (settings.innerScale ?? .75) : 0;
+    const tracks = selected.includes(levels[1]) ? 200 * (settings.innerScale ?? defaults.innerScale) : 0;
     camera.zoom = 500 / Math.max(extent, tracks);
     camera.updateProjectionMatrix();
   }

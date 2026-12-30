@@ -35,12 +35,12 @@ function shell(batch, grid, period, options) {
     triangle(a,b,tip,"amber",.21);
     triangle(b,c,tip,"amber",.21);
     triangle(c,a,tip,"amber",.21);
-    if (wire) for (const corner of [a,b,c]) stroke(corner,tip,wire*.39,.45,false);
+    if (wire) for (const corner of [a,b,c]) stroke(corner,tip,wire*.46,.53,false);
   }
 
   // Flat chords keep the facets angular even near the silhouette.
   if (wire) {
-    for (const [i,j] of edges) stroke(surface[i],surface[j],wire*.39,.47);
+    for (const [i,j] of edges) stroke(surface[i],surface[j],wire*.43,.49);
   }
 
   if (nodes) for (const [i,p] of vertices.entries()) {

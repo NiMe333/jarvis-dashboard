@@ -1,5 +1,6 @@
 import { polar } from "../mesh.js";
-import { noise, repeat } from "../helpers.js";
+import { glassFace } from "../glass.js";
+import { noise } from "../helpers.js";
 
 // Each fragment is a curved strip of glass with its own rim and etched traces.
 // The profile runs in depth so the plates remain visible from oblique views.
@@ -14,14 +15,14 @@ export function panels(batch) {
     [145,.61,-.33,71,[.49,2.54,4.13,5.68]],
   ];
   for (const [radius,tilt,roll,time,angles] of belts) {
-    const { sweep,arc,beam,dot } = batch("panels",time,tilt,roll);
+    const mesh = batch("panels",time,tilt,roll);
+    const { arc,beam,dot } = mesh;
     for (const a of angles) {
       const r = radius + rng()*18;
       const span = .17+rng()*.39;
       const z = rng()*70-35;
       const h = Math.min(37,r*.11)*(.52+rng()*.5);
-      const edge = r-h*.28;
-      sweep(a,span,"cyan",[[edge,z-h,.22],[r,z,.055],[edge,z+h,.19]]);
+      const edge = glassFace(mesh,r,a,span,z,h,"cyan");
       arc(edge,a,span,1.3,z+h,"ice",.62,6);
       arc(edge,a,span,1,z-h,"cyan",.45);
       arc(r,a,span*.81,1,z,"ice",.24);

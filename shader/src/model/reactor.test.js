@@ -393,6 +393,21 @@ test("4K uses a square buffer independent of CSS size and respects GPU limits", 
   assert.equal(renderSize(0,800,2,8192),1600);
 });
 
+test("outer rings have luminous side faces above and below each orbit", () => {
+  const model = createReactor(theme,selectLevels("solo",2));
+  assert.equal(model.children.length,6);
+  for (const {geometry} of model.children) {
+    const {position,color} = geometry.attributes;
+    const sides = new Set();
+    for (let i=0;i<position.count;i++) {
+      const z = position.getZ(i);
+      if (Math.abs(z)>=5 && color.getW(i)>.08) sides.add(Math.sign(z));
+    }
+    assert.equal(sides.size,2);
+  }
+  disposeModel(model);
+});
+
 test("4K refines curved edges without adding draw calls", () => {
   const selection = selectLevels("through",1);
   const base = createReactor(theme,selection);
@@ -432,5 +447,61 @@ test("side fins extend past both rotor faces and turn with the assembly", () => 
   model.rotation.y = Math.PI/2;
   pose(model,3);
   assert.ok(fins.getWorldQuaternion(new Quaternion()).angleTo(model.quaternion.clone().multiply(local)) < 1e-6);
+  disposeModel(model);
+});
+
+test("outer glass shares one animated circuit mask and releases it on disposal", () => {
+  const model = createReactor(theme,selectLevels("solo",2));
+  const mask = model.userData.circuit;
+  const panels = model.children.filter(m => m.material.alphaMap);
+  assert.equal(panels.length,4);
+  for (const {geometry,material} of panels) {
+    assert.equal(material.alphaMap,mask);
+    assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);
+  }
+  pose(model,0);
+  const initial = mask.image.data.slice();
+  pose(model,1);
+  assert.ok(mask.image.data.some((value,i) => value!==initial[i]));
+  pose(model,0);
+  assert.deepEqual(mask.image.data,initial);
+  let disposed = false;
+  mask.addEventListener("dispose",() => { disposed = true; });
+  disposeModel(model);
+  assert.ok(disposed);
+});
+
+test("outer glass instruments animate independently and remain readable from behind", () => {
+  const model = createReactor(theme,selectLevels("solo",2));
+  const mask = model.userData.circuit;
+  pose(model,0);
+  const initial = mask.image.data.slice();
+  pose(model,1);
+  const stride = mask.image.width*80*4;
+  assert.deepEqual(initial.subarray(stride,2*stride),mask.image.data.subarray(stride,2*stride));
+  for (let i=2;i<6;i++) {
+    const start = stride*i;
+    assert.ok(initial.subarray(start,start+stride).some((n,j) => n!==mask.image.data[start+j]));
+  }
+  for (const yaw of [0,Math.PI]) {
+    model.rotation.y = yaw;
+    pose(model,1);
+    let count = 0;
+    for (const part of model.children) {
+      const {uv,position} = part.geometry.attributes;
+      for (const {start,end} of part.userData.instruments ?? []) {
+        const projected = i => new Vector3().fromBufferAttribute(position,i)
+          .applyQuaternion(part.quaternion).applyQuaternion(model.quaternion);
+        const along = projected(end).sub(projected(start));
+        const up = projected(start+2).sub(projected(start));
+        const du = uv.getX(end)-uv.getX(start);
+        const dv = uv.getY(start+2)-uv.getY(start);
+        assert.ok(along.x*du>=0);
+        assert.ok(along.cross(up).z*du*dv>=0);
+        count++;
+      }
+    }
+    assert.equal(count,8);
+  }
   disposeModel(model);
 });
