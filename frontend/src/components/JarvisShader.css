@@ -6,13 +6,13 @@
   mix-blend-mode: screen;
 }
 
+.jarvis-shader > canvas,
 .jarvis-shader > svg {
   display: block;
   width: 100%;
   height: 100%;
-  transform: scale(1.08);
 }
 
-.jarvis-shader--paused > svg {
-  --jv-state: paused !important;
+.jarvis-shader > svg {
+  transform: scale(1.08);
 }

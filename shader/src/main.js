@@ -1,4 +1,5 @@
 import "./style.css";
+import { mountReactor } from "./model/view.js";
 import { theme, renderCore, layerColors } from "./vector/index.js";
 
 const element = id => document.getElementById(id);
@@ -7,7 +8,20 @@ const scope = element("scope");
 const preview = element("preview");
 let settings = structuredClone(theme);
 
+let view;
 function render() {
+  if (view && element("mode").value === "3D") {
+    view.update(settings);
+    return;
+  }
+  if (element("mode").value === "3D") {
+    view = mountReactor(preview, settings, true);
+    if (view) return;
+    element("mode").value = "SVG";
+    element("hint").textContent = "WebGL 2 unavailable. Showing SVG.";
+  }
+  view?.dispose();
+  view = null;
   preview.innerHTML = renderCore(settings);
 }
 
@@ -20,7 +34,7 @@ function showPalette() {
   element("inherit").hidden = !layer;
   const colors = { ...settings.palette, ...layer?.colors };
   const swatches = [];
-  const roles = layer ? layerColors(scope.value) : Object.keys(colors);
+  const roles = layer ? (view?.colors(scope.value) ?? layerColors(scope.value)) : Object.keys(colors);
   for (const name of roles) {
     const value = colors[name];
     const swatch = document.createElement("label");
@@ -49,7 +63,9 @@ function slider(parent, name, target, key, max = 1) {
   input.oninput = () => {
     target[key] = input.valueAsNumber;
     output.value = target[key].toFixed(2);
-    if (parent === "layers") {
+    if (view && key === "speed") {
+      view.sync();
+    } else if (!view && parent === "layers") {
       element("jarvis-layer-" + name).setAttribute("opacity", input.value);
     } else {
       render();
@@ -80,6 +96,18 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+element("mode").onchange = () => {
+  element("hint").textContent = element("mode").value === "3D"
+    ? "Drag the model to rotate it." : "Vector preview";
+  render();
+  showPalette();
+};
+element("front").onclick = () => view?.front();
+element("glb").onclick = async () => {
+  const { exportReactor } = await import("./model/export.js");
+  download("jarvis-core.glb", await exportReactor(settings), "model/gltf-binary");
+};
+if (import.meta.hot) import.meta.hot.dispose(() => view?.dispose());
 scope.onchange = showPalette;
 element("inherit").onclick = () => {
   delete settings.layers[scope.value].colors;

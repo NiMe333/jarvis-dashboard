@@ -29,3 +29,16 @@ p { color: #94b5c3; line-height: 1.5 }
   #preview { background: #020b10; height: 38vh; z-index: 1 }
   #preview svg { width: min(100%, 38vh) }
 }
+#preview canvas {
+  width: min(100%, 94vh);
+  height: auto;
+  aspect-ratio: 1;
+  cursor: grab;
+  touch-action: none;
+}
+#preview canvas:active { cursor: grabbing }
+.view-controls { display: flex; justify-content: space-between }
+#glb { background: #78eaff; color: #081820 }
+@media (max-width: 760px) {
+  #preview canvas { width: min(100%, 38vh) }
+}

@@ -1,20 +1,27 @@
 import { memo, useEffect, useRef } from "react";
-import { renderCore } from "../../../shader/src/vector/index.js";
+import { renderCore, theme } from "../../../shader/src/vector/index.js";
 import { dashboardCopy } from "../config/dashboardContent.js";
 import "./JarvisShader.css";
 
-// Only static geometry and the bundled theme enter this markup.
-const vector = { __html: renderCore() };
-
 export default memo(function JarvisShader() {
   const wrapper = useRef(null);
-
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      entry.target.classList.toggle("jarvis-shader--paused", !entry.isIntersecting);
-    });
-    observer.observe(wrapper.current);
-    return () => observer.disconnect();
+    const container = wrapper.current;
+    let active = true;
+    let view;
+    function fallback() {
+      if (active) container.innerHTML = renderCore(theme);
+    }
+    import("../../../shader/src/model/view.js").then(({ mountReactor }) => {
+      if (!active) return;
+      view = mountReactor(container,theme);
+      if (!view) fallback();
+    }).catch(fallback);
+
+    return () => {
+      active = false;
+      view?.dispose();
+    };
   }, []);
 
   return (
@@ -23,7 +30,6 @@ export default memo(function JarvisShader() {
       className="jarvis-shader"
       role="img"
       aria-label={dashboardCopy.accessibility.animatedCore}
-      dangerouslySetInnerHTML={vector}
     />
   );
 });

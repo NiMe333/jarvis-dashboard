@@ -3,14 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JARVIS · Vector editor</title>
+    <title>JARVIS · 3D editor</title>
   </head>
   <body>
     <main>
       <section id="preview" aria-label="Reactor preview"></section>
       <aside>
         <header>JARVIS / CORE</header>
-        <h1>Vector editor</h1>
+        <h1>3D editor</h1>
+        <div class="view-controls">
+          <select id="mode" aria-label="Preview mode"><option>3D</option><option>SVG</option></select>
+          <button id="front">Front view</button>
+          <button id="glb">Export GLB</button>
+        </div>
+        <p id="hint">Drag the model to rotate it.</p>
         <label>Color scope<select id="scope"><option value="">All layers</option></select></label>
         <div id="palette"></div>
         <button id="inherit" hidden>Use global colors</button>
