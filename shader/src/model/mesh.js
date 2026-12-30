@@ -9,6 +9,7 @@ export const polar = (r,a,z) => new Vector3(r*Math.cos(a),r*Math.sin(a),z);
 const xAxis = new Vector3(1,0,0);
 const zAxis = new Vector3(0,0,1);
 const spin = new Quaternion();
+const inverseView = new Quaternion();
 
 // One indexed mesh per independently rotating assembly, not per stroke.
 // Lighting is baked into the vertex colors. No shadow or bloom passes.
@@ -119,7 +120,7 @@ export function builder(settings) {
     });
     material.forceSinglePass = true;
     let frontMaterial, wallMaterial, capMaterial;
-    const innerScale = settings.innerScale ?? .85;
+    const innerScale = settings.innerScale ?? .75;
     for (const { layer, seconds, tilt, roll, options, positions, rgba, indices } of batches.values()) {
       if (!settings.layers[layer].opacity || !indices.length) continue;
       // Rotate the local XY plane into the orbit, then spin about its own normal.
@@ -134,7 +135,7 @@ export function builder(settings) {
         frontMaterial.side = FrontSide;
       }
       let surface = options.frontOnly ? frontMaterial : material;
-      if (layer === "innerRings") {
+      if (layer === "innerRings" && options.depth) {
         // Translucent side walls filter the light behind them rather than
         // adding the radiance of every overlapping surface at grazing angles.
         if (options.mirror) {
@@ -148,6 +149,7 @@ export function builder(settings) {
       }
       const mesh = new Mesh(geometry, surface);
       mesh.name = layer + "_" + (options.part ?? model.children.length);
+      if (options.dragSpin) mesh.userData.dragSpin = options.dragSpin;
       if (options.billboard) mesh.userData.billboard = true;
       if (layer === "core") {
         mesh.userData.baseScale = .9 * innerScale;
@@ -157,9 +159,10 @@ export function builder(settings) {
       mesh.userData.seconds = seconds;
       mesh.quaternion.copy(basis);
       mesh.userData.basis = basis.toArray();
-      if (layer === "innerRings") {
-        mesh.scale.set(innerScale,innerScale,innerScale * options.depth);
-        if (options.mirror) mesh.userData.cap = true;
+      if (layer === "innerRings") mesh.scale.setScalar(innerScale);
+      if (options.depth) {
+        mesh.scale.z *= options.depth;
+        if (options.mirror) mesh.userData.pulse = settings.rings?.pulse ?? 0;
         mesh.renderOrder = options.mirror ? 1 : options.part === "edge" ? 3 : 2;
       }
       model.add(mesh);
@@ -175,22 +178,24 @@ export function builder(settings) {
   return { batch,finish };
 }
 
-export function pose(model, seconds) {
-  // Both caps have the same projected area when seen from opposite sides.
-  const facing = Math.abs(1 - 2 * (model.quaternion.x**2 + model.quaternion.y**2));
+export function pose(model, seconds, dragAngle = 0) {
+  // Cancel the operator's view rotation on the central assembly only.
+  // Local animation is evaluated from its original basis on every frame.
+  inverseView.copy(model.quaternion).invert();
   for (const mesh of model.children) {
-    if (mesh.userData.cap) {
-      mesh.material.opacity = .14 + .86 * facing**2;
-    }
-    if (mesh.userData.billboard) {
-      mesh.quaternion.copy(model.quaternion).invert();
-      mesh.scale.setScalar((mesh.userData.baseScale ?? 1) * (1 + .013 * Math.sin(seconds * 2.4)));
+    const { layer, basis, seconds: duration, dragSpin, pulse, billboard, baseScale } = mesh.userData;
+    if (pulse !== undefined) mesh.material.opacity = 1 - pulse * Math.sin(seconds * 1.2)**2;
+    if (billboard) {
+      mesh.quaternion.copy(inverseView);
+      mesh.scale.setScalar((baseScale ?? 1) * (1 + .013 * Math.sin(seconds * 2.4)));
       continue;
     }
-    const duration = mesh.userData.seconds;
-    if (!duration) continue;
-    mesh.quaternion.fromArray(mesh.userData.basis)
-      .multiply(spin.setFromAxisAngle(zAxis,-turn * seconds/duration));
+    mesh.quaternion.fromArray(basis);
+    const angle = (duration ? -turn * seconds / duration : 0) + dragAngle * (dragSpin ?? 0);
+    if (angle) mesh.quaternion.multiply(spin.setFromAxisAngle(zAxis,angle));
+    if (!dragSpin && (layer === "core" || layer === "innerRings")) {
+      mesh.quaternion.premultiply(inverseView);
+    }
   }
 }
 

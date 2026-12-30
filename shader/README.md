@@ -4,7 +4,7 @@ Zaženi `npm --prefix shader run dev` iz korenske mape projekta in odpri [urejev
 
 ## Delo po nivojih
 
-V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Through this level** mu doda vse prejšnje nivoje, **Full reactor** pa prikaže celotno sestavo. Model lahko obračaš z miško. **Front view** ponastavi pogled. Za ustavitev animacije nastavi **Speed** na 0.
+V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Through this level** mu doda vse prejšnje nivoje, **Full reactor** pa prikaže celotno sestavo. Z miško lahko obračaš zunanje nivoje in prehodne loke. Jedro in notranji obroči ostanejo obrnjeni proti tebi. **Front view** ponastavi pogled. Za ustavitev animacije nastavi **Speed** na 0.
 
 | Nivo | Izvorna datoteka | Vsebina |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Throu
 
 ## 01 / Core
 
-V [01-core.js](src/model/levels/01-core.js) se celotna mreža vrti okoli skupne nagnjene osi. [core-grid.js](src/model/levels/core-grid.js) razdeli ploskve ikozaedra na manjše trikotnike in vozlišča preslika na kroglo. Pri privzeti gostoti 4 ima zunanja mreža 320 trikotnikov. Osnovno merilo jedra je 90 %. Skupno merilo obeh notranjih nivojev določa **Core + rings**. Notranja zvezda se vrti skupaj z zunanjo mrežo brez prečnih povezav. Nad vsako petkotno ploskvijo je en krak zvezde, skupaj jih je 12. **Irregularity** je privzeto 1. Vsak trikotnik ima na sredini vrh. Vsi vrhovi so enako oddaljeni od središča jedra. Za enakomerno krogelno mrežo nastavi **Irregularity** in **Relief** na 0. Izhodišče je središče jedra. Celotna širina pogleda nadzorne plošče je 1000 enot. Povečava v urejevalniku spreminja kamero, zato model pri izvozu ohrani svoje mere.
+V [01-core.js](src/model/levels/01-core.js) se mreža vrti okoli lastne osi, sij jedra pa utripa. **Spin** določa hitrost te animacije. [core-grid.js](src/model/levels/core-grid.js) razdeli ploskve ikozaedra na manjše trikotnike in vozlišča preslika na kroglo. Pri privzeti gostoti 4 ima zunanja mreža 320 trikotnikov. Osnovno merilo jedra je 90 %. Skupno merilo obeh notranjih nivojev določa **Core + rings**. Notranja zvezda se vrti skupaj z zunanjo mrežo brez prečnih povezav. Nad vsako petkotno ploskvijo je en krak zvezde, skupaj jih je 12. **Irregularity** je privzeto 1. Vsak trikotnik ima na sredini vrh. Vsi vrhovi so enako oddaljeni od središča jedra. Za enakomerno krogelno mrežo nastavi **Irregularity** in **Relief** na 0. Izhodišče je središče jedra. Celotna širina pogleda nadzorne plošče je 1000 enot. Povečava v urejevalniku spreminja kamero, zato model pri izvozu ohrani svoje mere.
 
 | Nastavitev | Ključ v [theme.json](src/vector/theme.json) | Učinek |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ V [01-core.js](src/model/levels/01-core.js) se celotna mreža vrti okoli skupne 
 
 ## 02 / Inner rings
 
-V [02-inner-rings.js](src/model/levels/02-inner-rings.js) je ob jedru pritrjen svetlobni obroč. Okoli njega se vrti osem bakrenih navitij s turkiznimi segmenti. Zunanja skala se vrti v nasprotno smer. Sprednja in zadnja stran si delita geometrijo. Med njima so bočne ploskve navitij, stekla in obročev. Drsnik **Core + rings** spreminja velikost nivojev 01 in 02 skupaj (`innerScale`, privzeto 0,85). Pri pogledu s strani urejevalnik postopoma zmanjša sij sprednjih in zadnjih ploskev. Ostale nastavitve so v razdelku `rings` datoteke [theme.json](src/vector/theme.json).
+V [02-inner-rings.js](src/model/levels/02-inner-rings.js) je ob jedru pritrjen svetlobni obroč. Navitja in skala se samodejno vrtijo v nasprotnih smereh, ročno obračanje pa jih ne nagne. Trije nizi lokov in črtkane oznake se samodejno vrtijo z različnimi hitrostmi. Po spustu miške loki ohranijo ročni zamik in nadaljujejo vrtenje. Vlečenje po območju lokov ali **Shift + vlečenje** obrne samo loke. Vlečenje po sredini obrača zunanje nivoje in loke. **Front view** povrne prvotno orientacijo. Sprednja in zadnja stran si delita geometrijo. Med njima so bočne ploskve navitij, stekla in obročev. Drsnik **Core + rings** spreminja velikost nivojev 01 in 02 skupaj (`innerScale`, privzeto 0,75). Ostale nastavitve so v razdelku `rings` datoteke [theme.json](src/vector/theme.json).
 
 | Nastavitev | Ključ | Učinek |
 | --- | --- | --- |
@@ -47,7 +47,8 @@ V [02-inner-rings.js](src/model/levels/02-inner-rings.js) je ob jedru pritrjen s
 | Coil light | `copper` | Svetlost bakrenih navitij |
 | Glass light | `glass` | Svetlost turkiznih segmentov |
 | Rim light | `rim` | Svetlost obročev ob jedru in na obodu |
-| Spin (rad/s) | `rotation` | Hitrost navitij. Pri 0 se ustavi tudi zunanja skala. |
+| Spin (rad/s) | `rotation` | Hitrost vrtenja navitij, skale, lokov in črtkanih oznak |
+| Light pulse | `pulse` | Jakost utripanja svetlobe na obeh straneh. Pri 0 je svetloba stalna. |
 
 Za ločeno urejanje barv izberi **Color scope → Inner rings**. Barvi **Copper** in **Steel** določata odtenek navitij in nosilcev.
 

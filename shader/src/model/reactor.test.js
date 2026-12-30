@@ -158,11 +158,13 @@ test("relief keeps outward winding and leaves the wire lattice unchanged", () =>
   }
 });
 
-test("shell completes a full revolution around its tilted axis", () => {
-  const model = createReactor(theme, selectLevels("solo",0));
+test("optional shell spin completes a full revolution around its tilted axis", () => {
+  const settings = structuredClone(theme);
+  settings.core.rotation = .28;
+  const model = createReactor(settings, selectLevels("solo",0));
   const shell = model.getObjectByName("core_shell");
   const initial = shell.quaternion.clone();
-  const period = 2 * Math.PI / theme.core.rotation;
+  const period = 2 * Math.PI / settings.core.rotation;
   pose(model, period / 2);
   assert.ok(Math.abs(initial.angleTo(shell.quaternion) - Math.PI) < 1e-6);
   pose(model, period);
@@ -267,15 +269,17 @@ test("plasma fades to transparent at the silhouette even without a halo", () => 
   disposeModel(model);
 });
 
-test("inner rings surround the core and counter-rotate around a fixed collar", () => {
+test("inner rings surround the core with a fixed collar and windings", () => {
   const selection = selectLevels("solo",1);
   const model = createReactor(theme,selection);
   const [collar,rotor,rim] = ["collar","rotor","rim"].map(part =>
     model.getObjectByName("innerRings_" + part));
   assert.equal(collar.userData.seconds,0);
   assert.ok(rotor.userData.seconds * rim.userData.seconds < 0);
-  const bounds = new Box3().setFromObject(model,true);
-  assert.equal(bounds.max.z,28 * theme.innerScale);
+  const rotorBounds = group => new Box3().setFromObject(group.getObjectByName("innerRings_rotor"),true)
+    .expandByObject(group.getObjectByName("innerRings_rotor_back"),true);
+  const bounds = rotorBounds(model);
+  assert.ok(Math.abs(bounds.max.z - 28 * theme.innerScale * theme.rings.depth) < 1e-6);
   assert.equal(bounds.min.z,-bounds.max.z);
   for (const front of [collar,rotor,rim]) {
     const back = model.getObjectByName(front.name + "_back");
@@ -287,24 +291,24 @@ test("inner rings surround the core and counter-rotate around a fixed collar", (
     const {position} = part.geometry.attributes;
     for (let i=0;i<position.count;i++) {
       const r = Math.hypot(position.getX(i),position.getY(i));
-      assert.ok(r > 45 && r < levels[1].extent);
+      assert.ok(r > 45 && r * part.scale.x < levels[1].extent);
     }
   }
   disposeModel(model);
   const settings = structuredClone(theme);
-  settings.rings.rotation = 0;
   settings.innerScale = 1;
+  settings.rings.rotation = 0;
   settings.rings.depth = 1.5;
   const stationary = createReactor(settings,selection);
   pose(stationary,10);
-  const expanded = new Box3().setFromObject(stationary,true);
+  const expanded = rotorBounds(stationary);
   assert.equal(expanded.min.z,-42);
   assert.equal(expanded.max.z,42);
-  assert.ok(stationary.children.every(part => part.quaternion.equals(new Quaternion())));
+  assert.ok(stationary.children.every(part => part.quaternion.equals(new Quaternion().fromArray(part.userData.basis))));
   disposeModel(stationary);
 });
 
-test("inner scale and side attenuation leave the outer levels unchanged", () => {
+test("inner scale and light pulse leave the outer levels unchanged", () => {
   const model = createReactor(theme,selectLevels("through",2));
   const core = model.getObjectByName("core_shell");
   const cap = model.getObjectByName("innerRings_rotor");
@@ -317,7 +321,65 @@ test("inner scale and side attenuation leave the outer levels unchanged", () => 
     pose(model,1);
     assert.equal(core.material.opacity,1);
     assert.equal(outer.material.opacity,1);
-    assert.ok(angle === Math.PI/2 ? cap.material.opacity < .2 : cap.material.opacity === 1);
+    assert.equal(cap.material.opacity,1 - theme.rings.pulse * Math.sin(1.2)**2);
+  }
+  disposeModel(model);
+});
+
+test("inclined tracks keep spinning with a persistent drag offset", () => {
+  const model = createReactor(theme,selectLevels("solo",1));
+  const track = model.getObjectByName("innerRings_track");
+  const guide = model.getObjectByName("innerRings_guide");
+  const accent = model.getObjectByName("innerRings_accent");
+  assert.ok(track.userData.dragSpin * guide.userData.dragSpin < 0);
+  const axis = part => new Vector3(0,0,1).applyQuaternion(part.quaternion);
+  assert.ok(axis(track).angleTo(axis(guide)) > .5);
+  const marks = model.getObjectByName("innerRings_marks");
+  pose(model,1);
+  assert.ok(marks.quaternion.angleTo(new Quaternion()) > .1);
+  for (const part of [track,guide,accent]) {
+    const normal = axis(part);
+    assert.ok(Math.abs(normal.z) < .99);
+    pose(model,8);
+    const initial = part.quaternion.clone();
+    pose(model,8,.8);
+    const dragged = part.quaternion.clone();
+    assert.ok(dragged.angleTo(initial) > .3);
+    pose(model,20,.8);
+    assert.ok(part.quaternion.angleTo(dragged) > .3);
+    const later = part.quaternion.clone();
+    pose(model,20);
+    assert.ok(Math.abs(later.angleTo(part.quaternion) - Math.abs(.8 * part.userData.dragSpin)) < 1e-6);
+    assert.ok(normal.distanceTo(axis(part)) < 1e-6);
+    const {position} = part.geometry.attributes;
+    for (let i=0;i<position.count;i++) {
+      const r = new Vector3().fromBufferAttribute(position,i).length();
+      assert.ok(r > 128 && r < 210);
+    }
+  }
+  disposeModel(model);
+});
+
+test("dragging rotates the outer layers and tracks without changing the animated center", () => {
+  const model = createReactor(theme);
+  const center = model.children.filter(m => !m.userData.dragSpin &&
+    ["core","innerRings"].includes(m.userData.layer));
+  const world = mesh => mesh.getWorldQuaternion(new Quaternion());
+  pose(model,0);
+  const atRest = center.map(world);
+  pose(model,2);
+  const animated = center.map(world);
+  for (const name of ["core_shell","innerRings_rotor","innerRings_rim"]) {
+    const i = center.findIndex(mesh => mesh.name === name);
+    assert.ok(animated[i].angleTo(atRest[i]) > .1);
+  }
+  const moving = model.children.filter(m => !center.includes(m));
+  const before = moving.map(world);
+  for (const angle of [Math.PI/2,Math.PI,-.76]) {
+    model.rotation.set(.42,angle,0,"YXZ");
+    pose(model,2,.75);
+    center.forEach((mesh,i) => assert.ok(world(mesh).angleTo(animated[i]) < 1e-6, mesh.name));
+    moving.forEach((mesh,i) => assert.ok(world(mesh).angleTo(before[i]) > .01, mesh.name));
   }
   disposeModel(model);
 });

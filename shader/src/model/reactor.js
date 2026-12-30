@@ -10,7 +10,7 @@ import { gridAndBackground } from "./levels/07-grid.js";
 // Ordered from the center out. Extent is the camera half-width for inspection.
 export const levels = [
   { title: "Core", layers: ["core"], extent: 72, build: core },
-  { title: "Inner rings", layers: ["innerRings"], extent: 148, build: innerRings },
+  { title: "Inner rings", layers: ["innerRings"], extent: 162, build: innerRings },
   { title: "Outer rings", layers: ["outerRings"], extent: 450, build: outerRings },
   { title: "Glass panels", layers: ["panels"], extent: 460, build: panels },
   { title: "Energy trails", layers: ["energy"], extent: 500, build: energy },

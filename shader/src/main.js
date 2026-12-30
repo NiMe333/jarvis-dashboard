@@ -88,6 +88,9 @@ function load() {
   element("front").disabled = !view;
   element("glb").hidden = !view;
   element("level").disabled = selection.value === "all";
+  if (view) element("hint").textContent = active.includes("innerRings")
+    ? "Drag to rotate the outer layers. Shift + drag turns only the arcs."
+    : active.length === 1 && active[0] === "core" ? "The core stays facing you." : "Drag the model to rotate it.";
   element("ring-controls").hidden = !view || !active.includes("innerRings");
   element("rings").replaceChildren();
   slider("rings", "core + rings", settings, "innerScale", 1.1, .5);
@@ -96,6 +99,7 @@ function load() {
   slider("rings", "glass light", settings.rings, "glass", 2);
   slider("rings", "rim light", settings.rings, "rim", 2);
   slider("rings", "spin (rad/s)", settings.rings, "rotation", .5);
+  slider("rings", "light pulse", settings.rings, "pulse", .5);
   element("core-controls").hidden = !view || !active.includes("core");
   const previous = scope.value;
   scope.replaceChildren(new Option("Global palette", ""));
