@@ -52,8 +52,13 @@ V [02-inner-rings.js](src/model/levels/02-inner-rings.js) je ob jedru pritrjen s
 
 Za ločeno urejanje barv izberi **Color scope → Inner rings**. Barvi **Copper** in **Steel** določata odtenek navitij in nosilcev.
 
+## Ločljivost
+
+**Resolution** določa ločljivost 3D-izrisa. Privzeti kvadratni format 4K meri 3840 × 3840 pik. Pri manj zmogljivi grafični kartici lahko izbereš 2160 × 2160 ali **Native**, ki sledi velikosti prikaza in gostoti pik zaslona. Zgornjo mejo določa grafična kartica. Nastavitev `resolution` je del teme in velja tudi na nadzorni plošči.
+
 ## Shranjevanje
 
+- **PNG** izvozi trenutni pogled 3D-modela s prosojnim ozadjem pri izbrani ločljivosti.
 - **Save theme** prenese celotno temo. Za trajno spremembo z njo zamenjaj [theme.json](src/vector/theme.json). Izbor nivoja ostane samo v urejevalniku.
 - **Export GLB** izvozi izbrane 3D nivoje v začetnem položaju brez animacije. Zunanji pregledovalniki lahko prosojnost in sijaj prikažejo drugače.
 - **Full SVG** izvozi celotno [vektorsko različico](src/vector/README.md). Nastavitve geometrije jedra veljajo za 3D.

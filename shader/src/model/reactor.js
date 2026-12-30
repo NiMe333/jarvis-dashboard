@@ -24,8 +24,8 @@ export function selectLevels(mode, index) {
   return levels;
 }
 
-export function createReactor(settings, selection = levels) {
-  const { batch, finish } = builder(settings);
+export function createReactor(settings, selection = levels, pixelsPerUnit = 0) {
+  const { batch, finish } = builder(settings,pixelsPerUnit);
   for (const level of selection) level.build(batch, settings);
   return finish();
 }

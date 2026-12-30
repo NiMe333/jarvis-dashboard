@@ -18,10 +18,16 @@
             <option value="through">Through this level</option>
             <option value="all">Full reactor</option>
           </select></label>
+          <label>Resolution<select id="resolution">
+            <option value="3840">4K · 3840 × 3840</option>
+            <option value="2160">2160 × 2160</option>
+            <option value="0">Native</option>
+          </select></label>
         </div>
         <div class="view-controls">
           <select id="mode" aria-label="Preview mode"><option>3D</option><option>SVG</option></select>
           <button id="front">Front view</button>
+          <button id="png">PNG</button>
           <button id="glb">Export GLB</button>
         </div>
         <p id="hint">Drag the model to rotate it.</p>

@@ -7,8 +7,8 @@
 }
 * { box-sizing: border-box }
 body, h1 { margin: 0 }
-main { display: grid; grid-template-columns: 1fr 360px; min-height: 100vh }
-#preview { position: sticky; top: 0; height: 100vh; display: grid; place-items: center }
+main { display: grid; grid-template-columns: minmax(0,1fr) 360px; min-height: 100vh }
+#preview { grid-template-columns: minmax(0,1fr); position: sticky; top: 0; height: 100vh; display: grid; place-items: center }
 #preview svg { width: min(100%, 94vh); height: auto }
 aside { padding: 28px; background: #081820; border-left: 1px solid #163340 }
 header, h2 { font: 12px monospace; letter-spacing: .13em; text-transform: uppercase; color: #78eaff }

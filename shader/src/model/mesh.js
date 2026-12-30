@@ -13,7 +13,7 @@ const inverseView = new Quaternion();
 
 // One indexed mesh per independently rotating assembly, not per stroke.
 // Lighting is baked into the vertex colors. No shadow or bloom passes.
-export function builder(settings) {
+export function builder(settings, pixelsPerUnit = 0) {
   const batches = new Map();
   const colors = new Map();
   const roles = {};
@@ -38,11 +38,15 @@ export function builder(settings) {
     function quad(a,b,c,d) {
       indices.push(a,b,c,a,c,d);
     }
+    // Limit the gap between each chord and the ideal curve to 0.35 pixels.
+    function curveSteps(radius, span, minimum) {
+      return Math.max(minimum, Math.ceil(Math.abs(span) * Math.sqrt(radius * pixelsPerUnit / 2.8)));
+    }
     // Sweep a radial profile along an arc. Each sample is [radius,z,alpha].
     function sweep(a, span, role, profile, close = false) {
       const radius = Math.max(...profile.map(p => p[0]));
       const tolerance = layer === "core" ? .24 : layer === "postEffects" ? 6 : 1.8;
-      const segments = Math.max(1,Math.ceil(span * Math.sqrt(radius / tolerance)));
+      const segments = curveSteps(radius,span,Math.max(1,Math.ceil(span * Math.sqrt(radius / tolerance))));
       let prev;
       for (let i=0; i<=segments; i++) {
         const angle = a + span*(i/segments - .5);
@@ -107,7 +111,7 @@ export function builder(settings) {
     function triangle(a, b, c, role, alpha) {
       indices.push(vertex(a, role, alpha), vertex(b, role, alpha), vertex(c, role, alpha));
     }
-    return { sweep,arc,ring,beam,dot,strip,triangle };
+    return { sweep,arc,ring,beam,dot,strip,triangle,curveSteps };
   }
 
   function finish() {

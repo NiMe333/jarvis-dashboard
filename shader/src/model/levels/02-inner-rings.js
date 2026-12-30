@@ -7,6 +7,7 @@ const pitch = turn / 8;
 // Sweep a colored radial cross-section through the requested angle.
 // Each stop describes radius, depth, palette color and brightness.
 function band(mesh, center, span, steps, profile) {
+  steps = mesh.curveSteps(Math.max(...profile.map(row => row[0])),span,steps);
   mesh.strip(Array.from({ length: steps + 1 }, (_,i) => {
     const angle = center + span * (.5 - i / steps);
     return profile.map(([r,z,color,alpha]) => [polar(r,angle,z),color,alpha]);

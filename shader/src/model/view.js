@@ -2,11 +2,17 @@ import { OrthographicCamera, Scene, WebGLRenderer } from "three";
 import { createReactor, levels } from "./reactor.js";
 import { disposeModel, pose } from "./mesh.js";
 
+export function renderSize(resolution, size, ratio, limit) {
+  return Math.min(resolution || Math.round(size * ratio),limit);
+}
+
 export function mountReactor(container, initial, interactive = false, selection = levels) {
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("webgl2", { alpha:true, antialias:true, powerPreference:"low-power" });
+  const context = canvas.getContext("webgl2", { alpha:true, antialias:true, depth:false, powerPreference:"high-performance" });
   if (!context) return null;
-  const renderer = new WebGLRenderer({ canvas, context, alpha:true, antialias:true });
+  const renderer = new WebGLRenderer({ canvas, context, alpha:true, depth:false, antialias:true });
+  const limit = Math.min(context.getParameter(context.MAX_RENDERBUFFER_SIZE),
+    ...context.getParameter(context.MAX_VIEWPORT_DIMS), renderer.capabilities.maxTextureSize);
   const scene = new Scene();
   const camera = new OrthographicCamera(-500,500,500,-500,1,2500);
   camera.position.z = 1200;
@@ -18,7 +24,11 @@ export function mountReactor(container, initial, interactive = false, selection 
     camera.updateProjectionMatrix();
   }
   frameSelection(selection);
-  let model = createReactor(settings, selection);
+  function buildModel() {
+    const pixels = settings.resolution || 0;
+    return createReactor(settings, selection, Math.min(pixels,limit) * camera.zoom / 1000);
+  }
+  let model = buildModel();
   scene.add(model);
   container.replaceChildren(canvas);
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -50,11 +60,11 @@ export function mountReactor(container, initial, interactive = false, selection 
   }
   function resize() {
     const size = Math.min(container.clientWidth,container.clientHeight);
-    const pixels = Math.min(1152,Math.round(size*Math.min(devicePixelRatio,2)));
+    const pixels = renderSize(settings.resolution,size,devicePixelRatio,limit);
     if (pixels && (canvas.width !== pixels || canvas.height !== pixels)) renderer.setSize(pixels,pixels,false);
-    draw();
   }
-  const resizeObserver = new ResizeObserver(resize);
+  resize();
+  const resizeObserver = new ResizeObserver(() => { resize(); draw(); });
   const intersection = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     sync();
@@ -98,21 +108,25 @@ export function mountReactor(container, initial, interactive = false, selection 
   }
   resizeObserver.observe(container);
   intersection.observe(container);
-  resize();
   sync();
   return {
+    snapshot() {
+      draw();
+      return new Promise(resolve => canvas.toBlob(resolve,"image/png"));
+    },
     colors(layer) { return model.userData.palette[layer]; },
     sync,
     front() { pitch = 0; yaw = 0; dragAngle = 0; draw(); },
     update(next, selected = levels) {
       settings = next;
       selection = selected;
-      const replacement = createReactor(next, selected);
       frameSelection(selected);
+      const replacement = buildModel();
       scene.remove(model);
       disposeModel(model);
       model = replacement;
       scene.add(model);
+      resize();
       sync();
     },
     dispose() {

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Box3, Quaternion, Vector3 } from "three";
+import { renderSize } from "./view.js";
 import { coreGrid } from "./levels/core-grid.js";
 import { theme } from "../vector/index.js";
 import { createReactor, levels, selectLevels } from "./reactor.js";
@@ -382,4 +383,22 @@ test("dragging rotates the outer layers and tracks without changing the animated
     moving.forEach((mesh,i) => assert.ok(world(mesh).angleTo(before[i]) > .01, mesh.name));
   }
   disposeModel(model);
+});
+
+test("4K uses a square buffer independent of CSS size and respects GPU limits", () => {
+  assert.equal(renderSize(theme.resolution,800,2,8192),3840);
+  assert.equal(renderSize(3840,800,1,2048),2048);
+  assert.equal(renderSize(0,800,2,8192),1600);
+});
+
+test("4K refines curved edges without adding draw calls", () => {
+  const selection = selectLevels("through",1);
+  const base = createReactor(theme,selection);
+  const high = createReactor(theme,selection,3840/(2*levels[1].extent));
+  assert.equal(high.children.length,base.children.length);
+  for (const name of ["innerRings_collar","innerRings_track"]) {
+    assert.ok(high.getObjectByName(name).geometry.index.count > base.getObjectByName(name).geometry.index.count);
+  }
+  disposeModel(high);
+  disposeModel(base);
 });

@@ -19,8 +19,8 @@ function shell(batch, grid, period, options) {
       const at = k => p.clone().addScaledVector(across,k*half);
       if (!soft) return [[at(-1),"gold",strength],[at(1),"white",strength]];
       return [
-        [at(-1.6),"amber",0], [at(-.68),"gold",strength],
-        [at(.68),"white",strength], [at(1.6),"amber",0],
+        [at(-1.25),"amber",0], [at(-.86),"gold",strength],
+        [at(.86),"white",strength], [at(1.25),"amber",0],
       ];
     }));
   }

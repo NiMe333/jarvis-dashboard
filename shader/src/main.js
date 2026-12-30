@@ -86,6 +86,8 @@ function load() {
   const active = view ? selected().flatMap(item => item.layers) : Object.keys(settings.layers);
   element("inspection").hidden = !view;
   element("front").disabled = !view;
+  element("resolution").value = settings.resolution;
+  element("png").hidden = !view;
   element("glb").hidden = !view;
   element("level").disabled = selection.value === "all";
   if (view) element("hint").textContent = active.includes("innerRings")
@@ -146,6 +148,14 @@ mode.onchange = () => {
   load();
 };
 element("front").onclick = () => view?.front();
+element("resolution").onchange = e => {
+  settings.resolution = Number(e.target.value);
+  render();
+};
+element("png").onclick = async () => {
+  const blob = await view.snapshot();
+  if (blob) download("jarvis-reactor.png",blob,"image/png");
+};
 element("glb").onclick = async () => {
   const { exportReactor } = await import("./model/export.js");
   const parts = selected();
