@@ -94,14 +94,19 @@ export function builder(settings, pixelsPerUnit = 0) {
       u.normalize().multiplyScalar(width/2);
       const v = new Vector3().crossVectors(axis,u);
       const base = positions.length/3;
+      // The fine signal traces only need a triangular cross-section.
+      const section = layer === "network"
+        ? [u,u.clone().multiplyScalar(-.5).addScaledVector(v,.866),u.clone().multiplyScalar(-.5).addScaledVector(v,-.866)]
+        : [u,v,u.clone().negate(),v.clone().negate()];
       for (const center of [p,q]) {
-        for (const d of [u,v,u.clone().negate(),v.clone().negate()]) {
+        for (const d of section) {
           vertex(center.clone().add(d),role,alpha);
         }
       }
-      for (let i=0;i<4;i++) {
-        const j=(i+1)%4;
-        quad(base+i,base+j,base+j+4,base+i+4);
+      const n = section.length;
+      for (let i=0;i<n;i++) {
+        const j=(i+1)%n;
+        quad(base+i,base+j,base+j+n,base+i+n);
       }
     }
     function dot(center,r,role,alpha = 1,fade = false,count = fade ? 12 : 5) {
@@ -140,7 +145,7 @@ export function builder(settings, pixelsPerUnit = 0) {
         p.fromArray(positions,i).sub(pivot).applyQuaternion(rotation).add(pivot).toArray(positions,i);
       }
     }
-    return { sweep,arc,solidArc,ring,beam,dot,strip,triangle,curveSteps,rotated };
+    return { vertexCount:() => positions.length/3, sweep,arc,solidArc,ring,beam,dot,strip,triangle,curveSteps,rotated };
   }
 
   function finish() {
@@ -190,6 +195,13 @@ export function builder(settings, pixelsPerUnit = 0) {
         }
       }
       const mesh = new Mesh(geometry, surface);
+      if (layer === "background") mesh.renderOrder = -2;
+      if (layer === "grid") mesh.renderOrder = -1;
+      if (options.animate) {
+        const opacity = settings.layers[layer].opacity;
+        mesh.userData.animate = seconds => options.animate(geometry.attributes,seconds,opacity);
+        mesh.userData.animate(0);
+      }
       if (options.instruments) mesh.userData.instruments = options.instruments;
       mesh.name = layer + "_" + (options.part ?? model.children.length);
       if (options.sway) mesh.userData.sway = options.sway;
@@ -243,16 +255,17 @@ function orientReadouts(mesh,rotation) {
 
 export function pose(model, seconds, dragAngle = 0) {
   if (model.userData.circuit) updateCircuit(model.userData.circuit,seconds);
-  // Only the glow faces the camera. All solid parts inherit the model rotation.
+  // Glows and the soft backdrop face the camera.
   const facing = 1 - 2 * (model.quaternion.x**2 + model.quaternion.y**2);
   const capLight = .14 + .86 * facing**2;
   inverseView.copy(model.quaternion).invert();
   for (const mesh of model.children) {
     const { basis, seconds: duration, dragSpin, pulse, billboard, baseScale } = mesh.userData;
+    mesh.userData.animate?.(seconds);
     if (pulse !== undefined) mesh.material.opacity = capLight * (1 - pulse * Math.sin(seconds * 1.2)**2);
     if (billboard) {
       mesh.quaternion.copy(inverseView);
-      mesh.scale.setScalar((baseScale ?? 1) * (1 + .013 * Math.sin(seconds * 2.4)));
+      if (baseScale) mesh.scale.setScalar(baseScale * (1 + .013 * Math.sin(seconds * 2.4)));
       continue;
     }
     mesh.quaternion.fromArray(basis);

@@ -1,45 +1,58 @@
 import { polar } from "../mesh.js";
-import { repeat } from "../helpers.js";
+import { dataTraces } from "./data-traces.js";
+import { turn } from "../helpers.js";
 
 export function energy(batch, { glow }) {
   // Radius, inclination, position angle, period, start angle, length, color.
   const paths = [
-    [443,1.33,.405,-102,2.96,2.62,"amber"],
-    [373,1.27,.29,91,-.33,2.22,"amber"],
-    [426,1.19,1.39,186,.81,1.98,"amber"],
-    [455,.93,-.37,-163,1.07,1.75,"amber"],
-    [453,1.16,.08,132,2.88,1.35,"cyan"],
-    [447,.46,.88,194,1.27,.89,"cyan"],
-    [418,.58,.23,-145,4.63,1.55,"amber"],
-    [346,.97,-.78,94,2.5,1.48,"cyan"],
-    [322,.69,.76,-63,3.92,1.68,"amber"],
-    [194,1.04,.55,56,.82,2.35,"amber"],
+    [431,1.28,.405,-116,2.96,2.52,"amber"],
+    [413,1.23,.38,-119,-.24,2.32,"amber"],
+    [426,1.19,1.39,186,.81,1.68,"cyan"],
+    [441,.46,.88,194,1.37,1.38,"cyan"],
+    [427,.52,.78,187,4.58,1.52,"amber"],
   ];
   paths.forEach(([r,tilt,roll,time,a,span,key],i) => {
-    const track = batch("energy",time,tilt,roll);
-    const {arc,dot} = track;
-    const hot = i<2;
-    const light = key==="amber"?"gold":"ice";
-    arc(r,a,span,hot?3.4:1.55,0,key,.86,hot?18:8);
-    arc(r,a,span*.96,hot?1.8:.72,0,light,.87,5);
-    if (hot) {
-      // A narrow tube stays luminous even where the orbit is edge-on.
-      const steps = 65;
-      repeat(steps,(_,j) => {
-        const t = a + span*(j/steps-.5);
-        const gain = Math.sin(Math.PI*j/steps);
-        const p = polar(r,t,0);
-        const q = polar(r,t+span/steps,0);
-        const width = .45+gain*2.35;
-        const alpha = .23+.27*gain;
-        track.beam(p,q,width,light,alpha);
-        if (j%2===0) dot(p,13,"amber",.17*glow*gain,true);
-      });
-    }
-    const head = a + span*(i%2?.31:-.29);
-    arc(r,head,.12,3,0,key,1,17);
-    arc(r,head,.09,1.6,0,"white",.96);
-    dot(polar(r,head,0),14,key,.48*glow,true);
-    dot(polar(r,head,0),2.6,"white");
+    const mesh = batch("energy",time,tilt,roll);
+    trail(mesh,r,a,span,key,i<2 ? 3.2 : 1.95,i%2 ? .81 : .21,glow);
   });
+
+  dataTraces(batch);
+  // Frame the sphere in profile with two opposing meridian arcs.
+  const meridian = batch("energy",172,1.27,1.44);
+  trail(meridian,451,1.55,1.65,"cyan",1.85,.29,glow);
+  trail(meridian,451,1.55+Math.PI,1.65,"amber",1.85,.71,glow);
+}
+
+// A circular cross-section follows the tangent. The ends taper to points,
+// while the moving highlight bulges slightly and fades into the tail.
+function trail(mesh,r,a,span,key,radius,head,glow) {
+  const steps = mesh.curveSteps(r+18,span,Math.ceil(span*8));
+  const light = key==="amber" ? "gold" : "ice";
+  const tube = [], radial = [], axial = [];
+  for (let i=0;i<=steps;i++) {
+    const u = i/steps;
+    const t = a+span*(u-.5);
+    const flare = Math.exp(-((u-head)**2)*420);
+    const fade = Math.sin(Math.PI*u)**.38;
+    const size = radius*fade*(1+.48*flare);
+    const tint = flare>.62 ? "white" : radius>3 || flare>.12 ? light : key;
+    const row = [];
+    for (let j=0;j<6;j++) {
+      const phi = turn*j/6;
+      row.push([polar(r+size*Math.cos(phi),t,size*Math.sin(phi)),tint,fade*(.49+.3*flare)]);
+    }
+    tube.push([...row,row[0]]);
+    // Cross the soft light in two planes so it also shows in profile.
+    if (glow) {
+      const reach = 5*radius+flare*10;
+      const center = [polar(r,t,0),key,glow*fade*(.18+.32*flare)];
+      radial.push([[polar(r-reach,t,0),key,0],center,[polar(r+reach,t,0),key,0]]);
+      axial.push([[polar(r,t,-reach),key,0],center,[polar(r,t,reach),key,0]]);
+    }
+  }
+  mesh.strip(tube);
+  if (glow) {
+    mesh.strip(radial);
+    mesh.strip(axial);
+  }
 }

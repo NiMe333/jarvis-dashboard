@@ -505,3 +505,112 @@ test("outer glass instruments animate independently and remain readable from beh
   }
   disposeModel(model);
 });
+
+test("energy trails and signal traces wrap the sphere even without their glow", () => {
+  const model = createReactor({...theme,glow:0},selectLevels("solo",4));
+  for (const {geometry} of model.children) {
+    geometry.computeBoundingBox();
+    assert.ok(geometry.boundingBox.getSize(new Vector3()).z > 2);
+  }
+  for (const time of [0,8,25,60]) {
+    pose(model,time);
+    const {min,max} = new Box3().setFromObject(model,true);
+    for (const axis of ["x","y","z"]) {
+      assert.ok(min[axis]<-375 && max[axis]>375);
+    }
+  }
+  disposeModel(model);
+});
+
+test("particles, links and glow cover the sphere in each principal view", () => {
+  const model = createReactor(theme,selectLevels("solo",5));
+  for (const {geometry} of model.children) {
+    const {position} = geometry.attributes;
+    const octants = new Set();
+    const area = new Vector3();
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const indices = geometry.index.array;
+    for (let i=0;i<indices.length;i+=3) {
+      a.fromBufferAttribute(position,indices[i]);
+      b.fromBufferAttribute(position,indices[i+1]);
+      c.fromBufferAttribute(position,indices[i+2]);
+      octants.add([a.x>=0,a.y>=0,a.z>=0].join());
+      const normal = b.sub(a).cross(c.sub(a));
+      area.x += Math.abs(normal.x);
+      area.y += Math.abs(normal.y);
+      area.z += Math.abs(normal.z);
+    }
+    assert.equal(octants.size,8);
+    const projected = area.toArray();
+    assert.ok(Math.min(...projected) > .5*Math.max(...projected));
+  }
+  disposeModel(model);
+});
+
+test("signals travel outwards and light the receiving node on arrival", () => {
+  const model = createReactor(theme,selectLevels("solo",5));
+  const attributes = layer => model.children.find(part => part.userData.layer===layer).geometry.attributes;
+  const {color,position} = attributes("network");
+  const flare = attributes("postEffects").color;
+  const radius = i => new Vector3().fromBufferAttribute(position,i).length();
+  const sample = progress => {
+    pose(model,(progress+.15)*6.4/3.6);
+    return [color.getW(0),color.getW(30),color.getW(60),flare.getW(0)];
+  };
+  const start = sample(0), mid = sample(.5), end = sample(1);
+  assert.ok(radius(0)<50 && radius(30)>150 && radius(60)>300);
+  assert.ok(start[0]>mid[0] && mid[1]>start[1] && end[2]>mid[2]);
+  assert.ok(end[3]>mid[3] && end[3]>sample(1.3)[3]);
+  assert.deepEqual(sample(.5),mid);
+  disposeModel(model);
+});
+
+test("glass scans change the light without moving the etched geometry", () => {
+  const model = createReactor(theme,selectLevels("solo",3));
+  const {color,position} = model.children[0].geometry.attributes;
+  const light = color.array.slice(), shape = position.array.slice();
+  pose(model,1);
+  assert.ok(light.some((value,i) => Math.abs(value-color.array[i])>.1));
+  assert.deepEqual(position.array,shape);
+  disposeModel(model);
+});
+
+test("one circular wave expands, fades and repeats even in side view", () => {
+  const model = createReactor(theme,selectLevels("solo",6));
+  const backdrop = model.children.find(part => part.userData.layer==="background");
+  model.rotation.y = Math.PI/2;
+  const {position,color} = backdrop.geometry.attributes;
+  pose(model,0);
+  const base = color.array.slice();
+  function crest(time) {
+    pose(model,time);
+    let alpha = 0, radius = 0;
+    for (let i=0;i<color.count;i++) {
+      const gain = color.getW(i)-base[4*i+3];
+      if (gain<=alpha) continue;
+      alpha = gain;
+      radius = new Vector3().fromBufferAttribute(position,i).length();
+    }
+    return {alpha,radius};
+  }
+  const early = crest(.5), late = crest(2.5);
+  assert.ok(early.radius>0 && late.radius>early.radius);
+  assert.ok(early.alpha>late.alpha && late.alpha>0);
+  assert.equal(crest(4).alpha,0);
+  assert.deepEqual(crest(6.9),early);
+  assert.ok(backdrop.getWorldQuaternion(new Quaternion()).angleTo(new Quaternion())<1e-6);
+  disposeModel(model);
+});
+
+test("grid stays spherical inside the outer trails in every principal view", () => {
+  const model = createReactor(theme,selectLevels("solo",6));
+  const grid = model.children.find(part => part.userData.layer==="grid");
+  for (const t of [0,35,75]) {
+    pose(model,t);
+    const {min,max} = new Box3().setFromObject(grid,true);
+    for (const axis of ["x","y","z"]) {
+      assert.ok(min[axis]<-355 && min[axis]>-390 && max[axis]>355 && max[axis]<390);
+    }
+  }
+  disposeModel(model);
+});

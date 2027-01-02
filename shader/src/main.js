@@ -13,7 +13,7 @@ const mode = element("mode");
 levels.forEach(({title}, i) => level.add(new Option(
   String(i+1).padStart(2, "0") + " / " + title, i
 )));
-level.value = "2";
+level.value = "6";
 selection.value = "through";
 const selected = () => selectLevels(selection.value, Number(level.value));
 let settings = structuredClone(theme);

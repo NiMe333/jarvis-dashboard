@@ -1,42 +1,109 @@
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
+import defaults from "../../vector/theme.json" with { type: "json" };
+import { signals } from "../signals.js";
 import { polar } from "../mesh.js";
 import { noise, repeat } from "../helpers.js";
 
-export function particles(batch, { glow }) {
-  const rng = noise(412);
-  const clusters = [[-307,-90,105],[288,71,-89],[-183,158,-61],[151,183,138],
-    [116,119,-117],[-70,334,76],[203,-249,80],[-108,-267,-165],[-173,21,166]];
-  const {dot,beam} = batch("particles",-246);
-  // Two triangles per spark. Keep the projected area of the old pentagons.
-  const areaScale = Math.sqrt(5 * Math.sin(2*Math.PI/5) / 4);
-  const spark = (p,r,color,alpha) => dot(p,r*areaScale,color,alpha,false,4);
-  const network = batch("network",-246);
-  const haze = batch("postEffects",-246);
-  for (const [x,y,z] of clusters) {
-    const center = new Vector3(x,y,z);
-    for (const size of [13,31,59]) haze.dot(center,size,"amber",glow*11/size,true);
-    for (let i=0;i<175;i++) {
-      const scale = 5+Math.pow(rng(),2)*54;
-      const p = new Vector3(x+(rng()-.5)*scale*2,y+(rng()-.5)*scale*2,z+(rng()-.5)*scale*2);
-      const key = rng()<.78?"amber":"gold";
-      spark(p,.47+rng()**3*1.73,key,.22+rng()*.76);
-      if (i%9===0) {
-        const q = p.clone().add(new Vector3(0,3+rng()*15,0));
-        beam(p,q,.85+rng(),key,.49);
-        network.beam(q,q.clone().add(new Vector3(rng()*27,0,0)),.85,"gold",.46);
-      }
-    }
+const goldenAngle = Math.PI*(3-Math.sqrt(5));
+const axes = [new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1)];
+
+// Equal-area bands keep the poles as populated as the equator.
+function direction(i,count) {
+  const z = 1-2*(i+.5)/count;
+  return polar(Math.sqrt(1-z*z),i*goldenAngle,z);
+}
+
+// Distribute tiny triangular sparks across all three planes. No camera-facing
+// pass is needed and the cloud retains its density in a side view.
+function spark(mesh,p,r,color,alpha,i) {
+  const u = axes[i%3], v = axes[(i+1)%3];
+  const c = r*Math.cos(i*goldenAngle), s = r*Math.sin(i*goldenAngle);
+  const corner = (x,y) => p.clone().addScaledVector(u,x*c-y*s).addScaledVector(v,x*s+y*c);
+  mesh.triangle(corner(-1.6,-1),corner(1.6,-1),corner(0,2),color,alpha);
+}
+
+function contact(mesh,p,r,color) {
+  const corners = [axes[0],axes[1],axes[0].clone().negate(),axes[1].clone().negate()]
+    .map(axis => p.clone().addScaledVector(axis,r));
+  for (const sign of [-1,1]) {
+    const tip = p.clone().addScaledVector(axes[2],sign*r);
+    for (let i=0;i<4;i++) mesh.triangle(tip,corners[i],corners[(i+1)%4],color,.76);
   }
-  // Loose clouds follow the interrupted cyan and amber tracks.
-  for (const [r,a,key] of [[288,.91,"cyan"],[293,2.31,"gold"],[257,3.8,"cyan"],[318,5.51,"amber"]]) {
-    repeat(220,() => {
-      const t = a+(rng()-.5)*.62;
-      const p = polar(r+(rng()+rng()-1)*31,t,95*Math.sin(2*t)+rng()*28);
-      spark(p,.36+rng()**2*1.56,key,.29+rng()*.6);
+}
+
+// A stepped bus fans out along the tangent plane of each node.
+function junction(mesh,network,center,normal,rng,color,light) {
+  const u = new Vector3().crossVectors(normal,axes[2]).normalize();
+  u.applyAxisAngle(normal,normal.z*5);
+  const v = new Vector3().crossVectors(normal,u);
+  const at = (x,y,z=0) => center.clone().addScaledVector(u,x).addScaledVector(v,y).addScaledVector(normal,z);
+  contact(mesh,center,6,light);
+  if (normal.z*normal.x>0) {
+    // Split hexagonal collar around alternating contacts.
+    const pin = t => at(24*Math.cos(t),24*Math.sin(t),-4);
+    repeat(6,(a,i) => {
+      if (i%3!==1) network.beam(pin(a),pin(a+Math.PI/3),2,light,.8);
     });
   }
-  repeat(800,a => {
-    const p = polar(112+rng()*341,a,rng()*324-162);
-    spark(p,.5+rng()*1.08,rng()<.5?"cyan":"amber",.23+rng()*.63);
+  for (const sign of [-1,1]) {
+    for (let j=-1;j<=1;j++) {
+      const start = at(0,j*6);
+      const bend = at(sign*(21+j*5),j*6);
+      const elbow = at(sign*(33+j*5),j*6+sign*12,6);
+      const end = at(sign*(50+rng()*28),j*6+sign*12,6);
+      network.beam(start,bend,1.8,color,.91);
+      network.beam(bend,elbow,1.8,color,.91);
+      network.beam(elbow,end,1.8,light,.86);
+      if (!j) contact(mesh,end,3.8,light);
+    }
+    for (let j=0;j<4;j++) {
+      const y = sign*(14+j*6);
+      mesh.beam(at(-8,y,-5),at(6+j*2,y,5),1.6,color,.62);
+    }
+  }
+}
+
+export function particles(batch, { glow, innerScale = defaults.innerScale }) {
+  const rng = noise(412);
+  const mesh = batch("particles",-246);
+  const signal = signals(44*innerScale,glow);
+  const network = batch("network",-246,0,0,{animate:signal.transmit});
+  const haze = batch("postEffects",-246,0,0,{animate:signal.receive});
+  const count = 16;
+  for (let i=0;i<count;i++) {
+    // Near-opposite nodes balance the silhouette without exact mirroring.
+    const pair = Math.floor(i/2);
+    const normal = direction(pair,count);
+    if (i%2) normal.negate().applyAxisAngle(axes[2],.085);
+    const center = normal.clone().multiplyScalar(314+32*Math.sin(pair*2.7)+rng()*27);
+    const color = pair%3 ? "amber" : "cyan";
+    const light = pair%3 ? "gold" : "ice";
+    signal.connect(network,center,pair,light);
+    for (const axis of axes) {
+      haze.rotated(center,new Quaternion().setFromAxisAngle(axis,Math.PI/2),() => {
+        signal.flash(haze,center,pair,light);
+        haze.dot(center,19,color,.46*glow,true,8);
+        haze.dot(center,54,color,.15*glow,true,6);
+      });
+    }
+    junction(mesh,network,center,normal,rng,color,light);
+    for (let j=0;j<101;j++) {
+      const p = center.clone().addScaledVector(direction(j,101),4+rng()**2*56);
+      spark(mesh,p,.65+rng()**3*1.95,rng()<.78 ? color : light,.3+rng()*.68,j);
+    }
+  }
+
+  // Tilt each loose cloud into a different orbit.
+  repeat(6,(a,i) => {
+    const rotation = new Quaternion().setFromAxisAngle(polar(1,a+.65,0),i%2 ? 1.1 : -.85);
+    repeat(120,(_,j) => {
+      const p = polar(308+(rng()+rng()-1)*40,a+(rng()-.5)*.64,(rng()-.5)*36);
+      spark(mesh,p.applyQuaternion(rotation),.51+rng()**2*1.85,i%3 ? "cyan" : "amber",.31+rng()*.6,j);
+    });
   });
+  const loose = 1080;
+  for (let i=0;i<loose;i++) {
+    const p = direction(i,loose).multiplyScalar(165+rng()*294);
+    spark(mesh,p,.6+rng()*1.28,rng()<.5?"cyan":"amber",.26+rng()*.6,i);
+  }
 }

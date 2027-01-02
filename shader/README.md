@@ -1,6 +1,6 @@
 # JARVIS reactor studio
 
-Zaženi `npm --prefix shader run dev` iz korenske mape projekta in odpri [urejevalnik](http://127.0.0.1:5190/). Začetni pogled prikazuje jedro ter notranje in zunanje obroče. Nadzorna plošča privzeto prikaže celoten 3D model.
+Zaženi `npm --prefix shader run dev` iz korenske mape projekta in odpri [urejevalnik](http://127.0.0.1:5190/). Začetni pogled prikazuje nivoje od jedra do kroglaste mreže. Nadzorna plošča privzeto prikaže celoten 3D model.
 
 ## Delo po nivojih
 
@@ -12,9 +12,11 @@ V meniju **Level** izberi nivo. **Selected only** prikaže samo ta nivo, **Throu
 | 02 | [Inner rings](src/model/levels/02-inner-rings.js) | Notranji obroči in oznake |
 | 03 | [Outer rings](src/model/levels/03-outer-rings.js) | Zunanji loki in merilne skale |
 | 04 | [Glass panels](src/model/levels/04-panels.js) | Ukrivljene prosojne plošče |
-| 05 | [Energy trails](src/model/levels/05-energy.js) | Svetlobne orbite |
-| 06 | [Particles and links](src/model/levels/06-particles.js) | Delci, povezave in lokalni sijaj |
-| 07 | [Grid and background](src/model/levels/07-grid.js) | Mreža in ozadje |
+| 05 | [Energy trails](src/model/levels/05-energy.js) | Svetlobne orbite in [podatkovne oznake](src/model/levels/data-traces.js) |
+| 06 | [Particles and links](src/model/levels/06-particles.js) | Delci, vozlišča, vezja in lokalni sijaj |
+| 07 | [Grid and background](src/model/levels/07-grid.js) | Kroglasta 3D-mreža in ozadje |
+
+Na nivoju 04 svetloba potuje po robovih stekla. Na nivoju 06 [impulzi](src/model/signals.js) v 6,4 sekunde dosežejo osem parov vozlišč. Ob prihodu vozlišče za hip zasveti. Mreža na nivoju 07 ima polmer 384 enot, zato zunanji loki segajo čez njen obris.
 
 ## 01 / Core
 

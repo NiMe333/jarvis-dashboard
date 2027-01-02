@@ -1,7 +1,7 @@
 import { Quaternion } from "three";
 import { noise, repeat, turn } from "./helpers.js";
 import { tileCount, tileHalfSpan } from "./circuit.js";
-import { glassEdge, glassFace } from "./glass.js";
+import { glassEdge, glassFace, openFrame } from "./glass.js";
 import { polar } from "./mesh.js";
 
 // Alternate the tilt across the orbit and stagger the ends of each panel.
@@ -76,6 +76,15 @@ export function dials(batch, layer, rows, seed) {
     const instruments = [];
     const mesh = batch(layer,seconds,tilt,roll,{circuit:true,instruments});
     fins(mesh,r,row);
+    // Place a pair of empty windows halfway between instrument sectors.
+    for (const sign of [-1,1]) {
+      const a = row*.35 + (row+.5+(sign<0 ? Math.floor(count/2) : 0))*turn/count;
+      const warm = sign<0 && row%2===0;
+      const color = warm ? "amber" : "cyan";
+      const radius = r+sign*19;
+      openFrame(mesh,radius,a,.23,width*.36,sign*12,color,warm ? "gold" : "ice");
+      mesh.arc(radius+14,a+.11,.63,1.8,sign*16,color,.54,0,true);
+    }
     repeat(count,(a,i) => {
       const t = a + row*.35;
       const length = (turn/count)*(.36+.35*rng());

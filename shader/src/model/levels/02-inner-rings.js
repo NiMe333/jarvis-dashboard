@@ -1,6 +1,7 @@
 import defaults from "../../vector/theme.json" with { type: "json" };
 import { polar } from "../mesh.js";
 import { repeat, turn } from "../helpers.js";
+import { openFrame } from "../glass.js";
 
 const pitch = turn / 8;
 
@@ -123,6 +124,12 @@ function tiltedTracks(batch, rim, period) {
   trail(outer,188,.64,2.26,"cyan",2.55,.29);
   trail(outer,188,3.54,1.81,"amber",2.55,.29);
   outer.solidArc(181,3.26,.68,1.9,0,"gold",.26*rim,true);
+  // Follow the existing tracks so the windows keep their spacing during drag.
+  for (const sign of [-1,1]) {
+    openFrame(outer,178,sign>0 ? 2.2 : 5.28,.32,7,sign*9,"cyan","ice",.68*rim);
+    openFrame(accent,144,sign>0 ? .98 : 4.12,.28,5,-sign*7,"cyan","gold",.54*rim);
+  }
+  repeat(3,a => inner.arc(173,a+.94,.46,1.9,8,"cyan",.36*rim,0,true));
 }
 
 // Two tiers of segmented glass follow the curvature above and below the rim.
